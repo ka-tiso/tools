@@ -1,62 +1,123 @@
-# Tools
+# Tools — web app design
 
-A collection of free tools built with AI. Each older branch holds one tool on its own; the `web-app` branch puts them all in one site with a game-console style menu.
+This branch holds the web app that brings every tool together: **Video → AI**, **Convert** and **QR codes**, plus a **Display** (theme) page. This README explains *why* it looks and behaves the way it does. Setup and deployment are in the README on `main`.
 
-## What's in the web app
+## 1. The idea: a game console home screen
 
-| Tool | What it does | Where the work happens |
-|---|---|---|
-| **Video → AI** | Turns a video into a frame pack an AI model can read: contact sheets, a PDF storyboard or a ZIP with every frame, a `manifest.json` and a ready-made prompt. It picks frames smartly: it looks at the video in 1-second chunks, takes few frames from calm parts and many from fast action, and always keeps the first frame after a scene cut. | In the browser. The video is never uploaded. |
-| **Convert** | Real file conversion, not renaming. It only offers formats the file can actually become, and rates each one *great*, *good* or *basic*. Images (PNG, JPG, WebP, ICO, PDF), PDF to images or text, Word to HTML, Markdown, text or PDF, Markdown, CSV, JSON, audio and video through ffmpeg. | In the browser. PowerPoint, Excel and old `.doc` files go to the optional converter server. |
-| **QR codes** | Link, text, Wi-Fi, contact, email, SMS and phone codes, in black and white or colour, with rounded or dot shapes and an optional logo. Colours are corrected automatically so phone cameras can read them. Every code is test-scanned at three sizes and with blur, glare and noise. Download stays locked until every check passes. | In the browser. |
-| **Display** | 8 themes: System, Dark mode, Light mode, the colorblind-friendly and ANSI-colors-only versions of each (named as in the Claude Code CLI), and Monochrome. Each one has a live preview window. | — |
+The tools are laid out like games on a console's home screen, not like a dashboard.
 
-Back, Forward and Home buttons sit in the top bar. On phones they move to a bar along the bottom of the screen. You can drop a file anywhere on the page. Keyboard and game controller both work: arrow keys, Enter, Esc for back, T for themes.
+- **A row of tiles you flip through.** One tile is always selected: it's bigger (176 px), glows, and fills the large "hero" area below with its name, a one-line pitch, chips showing what it accepts, and a big **▶ Start** button.
+  - It works the way a console works: you look at one thing at a time, not a grid of equal choices.
+- **A "More soon" tile** at the end is shown but turned off. It marks where future tools will go.
+- **It remembers your last tile** (`localStorage`), so the menu reopens where you left it, like a console.
+- **A hints bar** at the bottom lists the controls (← → choose, Enter start, T theme, Esc back), the way console menus show button hints.
+- **Controller support.** The Gamepad API is read in a loop: the D-pad or stick moves, A starts, B goes back, Start opens Display. A "Controller connected" toast confirms it.
+- **Optional sounds.** Short WebAudio beeps for move, select and done. They're off by default; the speaker button in the top bar turns them on.
 
-## Run it locally
+**Rejected:** a DVD-logo bounce loading screen. After the mockups, the loading screen was redone as a **console launch screen**:
+- a large tile with the tool's icon
+- a progress bar that switches to a sliding bar when the length of the job isn't known
+- a rotating tip
+- a Cancel button (Esc also cancels)
 
-```bash
-npm install      # also copies the ffmpeg core into public/ffmpeg
-npm run dev      # http://localhost:5173
-npm run build    # production build in dist/
+## 2. Colour and type
+
+| Choice | Why |
+|---|---|
+| **Near-black green background `#030603` with neon green `#39FF14`** | The brief was "black and neon green". The background has a slight green tint, so the neon looks like it's glowing rather than sitting on flat grey. |
+| **Glow used only on selected things** | Neon everywhere is tiring and hides what matters. Only the chosen tile, the main button and focused items glow. |
+| **Silkscreen (pixel font) for titles, buttons and menus** | Gives the console and arcade feel. It's used only for short labels, because it's hard to read in long text. |
+| **Inter for body text** | Easy to read at small sizes on phones. |
+| **JetBrains Mono for data** | File sizes, timestamps, hex colours, chips: anything you might compare character by character. |
+| **Fonts bundled with the app (`@fontsource`)** | No calls to Google Fonts. The app works offline once loaded, and nothing about visitors is shared with a third party. |
+
+Every colour is a CSS variable (`--bg`, `--surf`, `--fg`, `--accent`, `--glow` and so on), set by `html[data-theme]`. That's what makes whole-app theming possible (next section).
+
+## 3. Themes (the Display page)
+
+**Where to find it:** the sun button at the top right, or press **T** anywhere.
+
+**How the page looks:** it copies a retro pixel menu. It's a list in the pixel font with a **chevron arrow** pointing at the current row. Next to the list is a **small preview window**, a miniature of the app drawn in the theme you're pointing at.
+- Hover or move with the arrow keys to preview a theme.
+- Click or press Enter to apply it.
+- "● in use" marks the active one.
+
+**The 8 themes** use the Claude Code CLI's names, as asked:
+
+| Theme | What it's for |
+|---|---|
+| System | Follows the device's light or dark setting, and changes live when the device switches. |
+| Dark mode | The main neon-green-on-black look. |
+| Light mode | Warm off-white `#F5F4EE` with a darker green `#11821F`, so text and buttons stay readable on a light background. |
+| Dark mode (colorblind-friendly) / Light mode (colorblind-friendly) | Blue accents (`#4DA3FF` / `#0B5CC4`) instead of green, so "OK" and "bad" never depend on telling red from green. |
+| Dark mode (ANSI colors only) / Light mode (ANSI colors only) | Only the 16 classic terminal colours, square corners, no glow, and a monospace font throughout. It looks like a terminal app. |
+| Monochrome | Black, white and greys only. Images, videos and previews are shown in greyscale too. |
+
+**Small details:**
+- The saved theme is applied by a tiny inline script *before* the page draws, so it never flashes the wrong theme.
+- The browser's top bar colour (`<meta name="theme-color">`) changes with the theme on phones.
+
+## 4. Getting around: Back, Forward, Home
+
+As asked, navigation is always visible and easy to reach.
+
+- **Desktop:** Back, Forward and Home are labelled pill buttons at the top left of the bar, at least 44 px tall.
+- **Phones (760 px wide or less):** they move to a **fixed bar along the bottom**, with three equal 52 px buttons (Back, Home, Forward) where a thumb naturally rests. Page content gets extra bottom padding so the bar never covers anything.
+- **Back and Forward grey out** when there's nowhere to go. The app keeps its own position in the browser history (`history.state.idx` plus a saved maximum), so the buttons are never on and doing nothing.
+- **Hash routes** (`#/video`, `#/convert`, `#/qr`, `#/themes`): the browser's own back button, gestures and bookmarks all work. Vercel doesn't need any rewrite rules.
+- **Esc** goes back, except while you're typing or while a job is running.
+
+## 5. Files in, results out
+
+- **Drop anywhere.** Drag a file from your file explorer onto any part of the window and a full-screen "Drop to open" overlay appears.
+  - On a tool page, the file goes to that tool.
+  - On the home screen, videos go to Video → AI and everything else goes to Convert.
+- **Big dropzones** with a clear "Choose file" button, for people who don't drag.
+- **On phones**, Files / Gallery / Camera buttons open the right picker directly, because phones don't do drag and drop.
+- **A preview before every download:**
+  - Video packs show the motion timeline and a grid of the chosen frames. You can tap a frame to remove it.
+  - Conversions show the actual result: an image, a player for audio or video, rendered PDF pages, a sandboxed page for HTML, or the text itself.
+  - QR codes show the finished code with its scan test results.
+- **Share button.** On phones the main action becomes "Share to an AI app" (Web Share API), so a video pack can go straight into the Claude app.
+
+## 6. Honest about limits
+
+The app is designed never to fake a result.
+
+- **Convert only lists formats the file can really become**, and rates each one *great*, *good* or *basic*, with a one-line note (for example "PDF: Text and headings only"). Formats that need the converter server say so instead of failing silently.
+- **QR downloads stay locked** until the code passes every scan test:
+  - 3 sizes
+  - a blur, glare and noise test
+  
+  Colours that phones can't read are fixed automatically, and the app tells you what it changed.
+- **Video → AI explains its choices.** The pack includes a prompt that tells the AI how the frames were picked and where the scene cuts are.
+
+## 7. Privacy and speed
+
+- **Everything runs in the browser.** Videos, images, PDFs and QR codes never leave the device. Only Office files (PowerPoint, Excel, old Word) go to the optional converter server, and the page says so.
+- **Each tool loads only when opened**, so the home screen stays light. ffmpeg (32 MB) loads only the first time you convert audio or video.
+- **Long jobs can be cancelled** and show real progress.
+
+## 8. Accessibility
+
+- A visible 3 px focus outline in the accent colour, and a "Skip to content" link.
+- Every icon-only button has a text label for screen readers. The tile row is a proper tab list you can move through with arrow keys.
+- Touch targets are 44–52 px.
+- `prefers-reduced-motion` turns off every animation.
+- The colorblind-friendly, ANSI and Monochrome themes (above) cover different kinds of vision and preference.
+
+## Code map
+
 ```
-
-## Deploy on Vercel
-
-1. Vercel → **Add New… → Project** → import `ka-tiso/tools`.
-2. Under **Settings → Git**, set the **Production Branch** to `web-app`.
-3. The framework is detected as Vite. `vercel.json` already sets the build command and output folder.
-4. Optional, for PowerPoint, Excel and old Word files: deploy the converter server (see below). Then add the environment variable `VITE_OFFICE_API` with the server's URL, for example `https://office-converter.example.com`, and redeploy.
-
-The site is fully static. Every tool runs in the visitor's browser, so Vercel's function size and time limits don't apply.
-
-## Optional: the Office converter server (`server/`)
-
-This server replaces the old `new-ppt-pdf` branch's server. It runs LibreOffice headless and turns `pptx`, `ppt`, `xlsx`, `xls`, `docx`, `doc`, `odp`, `ods`, `odt` and `rtf` files into PDF.
-
-- It needs no npm packages; it uses only Node 20's built-in modules.
-- It is safe with any uploaded filename. The file is saved as `input.<ext>` in a fresh temp folder, the extension must be on an allow-list, and LibreOffice is started with `execFile` (no shell).
-- Each job is limited by size and time and has its own LibreOffice profile. Temp files are deleted after every job.
-
-It can't run on Vercel, because LibreOffice is too big. Host it on any service that runs Docker, such as Render, Railway, Fly.io or Google Cloud Run:
-
-```bash
-cd server
-docker build -t office-converter .
-docker run -p 3000:3000 -e ALLOWED_ORIGINS=https://your-tools-site.vercel.app office-converter
+index.html            loads the saved theme before first paint
+src/main.js           top bar, Back/Forward/Home, router, drop overlay, keys, controller
+src/themes.js         the 8 themes and the System listener
+src/styles.css        theme variables and every component
+src/ui.js             DOM helper, icons, loading screen, toasts, sounds, download/share
+src/tools/home.js     console tile row and hero
+src/tools/themes-view.js  pixel menu with preview window
+src/tools/video.js    Video → AI   (logic in src/lib/video-pack.js)
+src/tools/convert.js  Convert      (logic in src/lib/convert-engines.js)
+src/tools/qr.js       QR codes     (logic in src/lib/qr-render.js, src/lib/color.js)
+server/               optional Office → PDF server (LibreOffice)
 ```
-
-| Env var | Default | Meaning |
-|---|---|---|
-| `ALLOWED_ORIGINS` | (none) | Comma-separated sites allowed to call it |
-| `MAX_UPLOAD_MB` | 200 | Largest upload |
-| `CONVERT_TIMEOUT_MS` | 180000 | Kill LibreOffice after this long |
-| `MAX_JOBS` | 2 | Conversions at the same time; the rest wait in a queue |
-
-API: `POST /api/convert?to=pdf&ext=pptx` with the raw file as the body; it returns the PDF. `GET /health` returns `ok`.
-
-## Limits worth knowing
-
-- Video → AI and audio/video conversion use the browser's memory. Long 4K videos can be too much for a phone, and the app warns you before that happens.
-- The browser can only analyse formats it can play. If it can't play a video (for example some `.mkv` or `.avi` files), the app offers to convert it to MP4 first.
-- Word → PDF without the server keeps the text and headings only. With the server, the layout matches the original exactly.
