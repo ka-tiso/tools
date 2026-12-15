@@ -6,7 +6,10 @@ This branch holds the web app that brings every tool together: **Video → AI**,
 
 The tools are laid out like games on a console's home screen, not like a dashboard.
 
-- **A row of tiles you flip through.** One tile is always selected: it's bigger (176 px), glows, and fills the large "hero" area below with its name, a one-line pitch, chips showing what it accepts, and a big **▶ Start** button.
+- **A row of tiles you flip through.** One tile is always selected: it's bigger, glows, and fills the large "hero" area below with its name, a one-line pitch, chips showing what it accepts, and a big **▶ Start** button.
+- **Auto-play, like a console's idle screen.** While nobody touches it, the row flips back and forth through the tools (Video → Convert → QR → Convert → …), 4 seconds on each. It skips Display and "More soon", which aren't tools.
+  - Any key, click, touch, scroll, controller press, or hovering the tiles stops it at once. It starts again after 10 seconds of quiet.
+  - It pauses while the tab is hidden, and it never changes the tile the menu remembers for you.
   - It works the way a console works: you look at one thing at a time, not a grid of equal choices.
 - **A "More soon" tile** at the end is shown but turned off. It marks where future tools will go.
 - **It remembers your last tile** (`localStorage`), so the menu reopens where you left it, like a console.
@@ -42,14 +45,14 @@ Every colour is a CSS variable (`--bg`, `--surf`, `--fg`, `--accent`, `--glow` a
 - Click or press Enter to apply it.
 - "● in use" marks the active one.
 
-**The 8 themes** use the Claude Code CLI's names, as asked:
+**The 8 themes** follow the Claude Code CLI's names. The two blue-and-orange themes are called **Dark-daltonized** and **Light-daltonized**. Anyone who saved the old names is moved over automatically.
 
 | Theme | What it's for |
 |---|---|
 | System | Follows the device's light or dark setting, and changes live when the device switches. |
 | Dark mode | The main neon-green-on-black look. |
 | Light mode | Warm off-white `#F5F4EE` with a darker green `#11821F`, so text and buttons stay readable on a light background. |
-| Dark mode (colorblind-friendly) / Light mode (colorblind-friendly) | Blue accents (`#4DA3FF` / `#0B5CC4`) instead of green, so "OK" and "bad" never depend on telling red from green. |
+| Dark-daltonized / Light-daltonized | Blue accents (`#4DA3FF` / `#0B5CC4`) instead of green, so "OK" and "bad" never depend on telling red from green. |
 | Dark mode (ANSI colors only) / Light mode (ANSI colors only) | Only the 16 classic terminal colours, square corners, no glow, and a monospace font throughout. It looks like a terminal app. |
 | Monochrome | Black, white and greys only. Images, videos and previews are shown in greyscale too. |
 
@@ -57,17 +60,26 @@ Every colour is a CSS variable (`--bg`, `--surf`, `--fg`, `--accent`, `--glow` a
 - The saved theme is applied by a tiny inline script *before* the page draws, so it never flashes the wrong theme.
 - The browser's top bar colour (`<meta name="theme-color">`) changes with the theme on phones.
 
-## 4. Getting around: Back, Forward, Home
+## 4. Fits every screen
+
+- **The whole interface scales with the window.** Every size is in `rem`, and on desktop the base size follows the window: it's designed at 1400 × 820 and grows up to 1.8× on big monitors, so a 1080p or 4K screen shows the same layout, just bigger. Short laptop screens shrink it slightly (down to 87.5%) so nothing falls off the bottom.
+- **The home screen always fits.** The big icon has its own column and is sized to the space that's left, so it can't spill under the hints bar.
+- **Phones, portrait:** one column, full-width Start button, navigation in a bar along the bottom.
+- **Phones, landscape:** navigation moves to a rail on the left edge, and the home screen becomes two columns (what the tool is on the left; Start and Files/Photos/Camera on the right), so Start is never off-screen.
+- **Checked on every change** at 9 sizes (1366 × 657 laptop, 1920, 2560, a small window, an iPad, two portrait phones, two landscape phones): no sideways scrolling, nothing sticking out, nothing clipped, Start always visible.
+
+## 5. Getting around: Back, Forward, Home
 
 As asked, navigation is always visible and easy to reach.
 
 - **Desktop:** Back, Forward and Home are labelled pill buttons at the top left of the bar, at least 44 px tall.
+- **Phones held sideways:** the same three buttons stack in a rail on the left edge, because a bottom bar would eat a third of a landscape screen.
 - **Phones (760 px wide or less):** they move to a **fixed bar along the bottom**, with three equal 52 px buttons (Back, Home, Forward) where a thumb naturally rests. Page content gets extra bottom padding so the bar never covers anything.
 - **Back and Forward grey out** when there's nowhere to go. The app keeps its own position in the browser history (`history.state.idx` plus a saved maximum), so the buttons are never on and doing nothing.
 - **Hash routes** (`#/video`, `#/convert`, `#/qr`, `#/themes`): the browser's own back button, gestures and bookmarks all work. Vercel doesn't need any rewrite rules.
 - **Esc** goes back, except while you're typing or while a job is running.
 
-## 5. Files in, results out
+## 6. Files in, results out
 
 - **Drop anywhere.** Drag a file from your file explorer onto any part of the window and a full-screen "Drop to open" overlay appears.
   - On a tool page, the file goes to that tool.
@@ -80,7 +92,20 @@ As asked, navigation is always visible and easy to reach.
   - QR codes show the finished code with its scan test results.
 - **Share button.** On phones the main action becomes "Share to an AI app" (Web Share API), so a video pack can go straight into the Claude app.
 
-## 6. Honest about limits
+## 7. The tools are connected
+
+The tools pass files to each other, so you never download a file just to upload it again.
+
+- **Recent files.** Every file you open or make, in any tool, goes on a shelf shown on the home screen and on each tool's start screen. Tap one to reopen it. It's kept in memory only and is gone when you close the tab.
+- **"Send to" buttons** under every file and result offer only what makes sense for that file:
+  - a video → **Video → AI** or **Convert**
+  - an image → **QR logo**
+  - a short text or link → **QR code**
+  - any result → **Convert this result** again
+- **Round trips.** If a browser can't play a video, Video → AI offers **Convert to MP4 and continue**. Convert does the conversion and hands the MP4 straight back.
+- QR codes have a **More formats** button that sends the PNG to Convert (JPG, WebP, ICO, PDF).
+
+## 8. Honest about limits
 
 The app is designed never to fake a result.
 
@@ -92,13 +117,14 @@ The app is designed never to fake a result.
   Colours that phones can't read are fixed automatically, and the app tells you what it changed.
 - **Video → AI explains its choices.** The pack includes a prompt that tells the AI how the frames were picked and where the scene cuts are.
 
-## 7. Privacy and speed
+## 9. Privacy and speed
 
 - **Everything runs in the browser.** Videos, images, PDFs and QR codes never leave the device. Only Office files (PowerPoint, Excel, old Word) go to the optional converter server, and the page says so.
-- **Each tool loads only when opened**, so the home screen stays light. ffmpeg (32 MB) loads only the first time you convert audio or video.
+- **Tools download in the background** once the home screen is up, so they open instantly later even if the connection gets worse. ffmpeg (32 MB) loads only the first time you convert audio or video.
+- **A tool that fails to download is retried** three times. If it still fails, the page says "Couldn't load …" with Try again and Reload buttons, instead of silently staying on the previous screen.
 - **Long jobs can be cancelled** and show real progress.
 
-## 8. Accessibility
+## 10. Accessibility
 
 - A visible 3 px focus outline in the accent colour, and a "Skip to content" link.
 - Every icon-only button has a text label for screen readers. The tile row is a proper tab list you can move through with arrow keys.
@@ -113,7 +139,8 @@ index.html            loads the saved theme before first paint
 src/main.js           top bar, Back/Forward/Home, router, drop overlay, keys, controller
 src/themes.js         the 8 themes and the System listener
 src/styles.css        theme variables and every component
-src/ui.js             DOM helper, icons, loading screen, toasts, sounds, download/share
+src/ui.js             DOM helper, icons, loading screen, toasts, sounds, download/share, Send-to row
+src/lib/shelf.js      recent files shared by every tool, and where each file can go next
 src/tools/home.js     console tile row and hero
 src/tools/themes-view.js  pixel menu with preview window
 src/tools/video.js    Video → AI   (logic in src/lib/video-pack.js)
