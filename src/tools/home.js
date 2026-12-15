@@ -1,4 +1,4 @@
-import { h, ICONS, sound, pickFile } from '../ui.js';
+import { h, ICONS, sound, pickFile, shelfStrip } from '../ui.js';
 
 const TOOLS = [
   { id: 'video', name: 'Video → AI', icon: 'video', cta: '▶ Start',
@@ -11,7 +11,7 @@ const TOOLS = [
     blurb: 'Black & white or full colour with your logo. Every code is test-scanned before you can save it, so it works on phones back to 2020.',
     chips: ['link · wi-fi · contact', 'png · svg', 'scan-tested'] },
   { id: 'themes', name: 'Display', icon: 'theme', cta: '▶ Open',
-    blurb: 'System, dark and light modes, colorblind-friendly and ANSI-only versions, and monochrome — each with a live preview.',
+    blurb: 'System, dark and light modes, the daltonized and ANSI-only versions, and monochrome — each with a live preview.',
     chips: ['8 modes', 'saved on this device'] },
   { id: null, name: 'More soon', icon: 'plus', cta: 'Coming soon',
     blurb: 'Every tool in this repo lands here as a new tile.', chips: ['new branch = new tool'] },
@@ -24,7 +24,7 @@ export function render(root, { navigate }) {
   const art = h('div', { class: 'home-art', 'aria-hidden': 'true' });
   const title = h('h1');
   const blurb = h('p');
-  const chips = h('div', { class: 'row', style: { gap: '8px' } });
+  const chips = h('div', { class: 'row hero-chips', style: { gap: '0.5rem' } });
   const start = h('button', { class: 'btn-primary btn' });
   const tileEls = TOOLS.map((t, i) => h('button', {
     class: 'tile', role: 'tab', 'aria-label': t.name, onclick: () => { select(i, true); },
@@ -56,6 +56,8 @@ export function render(root, { navigate }) {
     chips.replaceChildren(...t.chips.map((c) => h('span', { class: 'chip' }, c)));
     start.textContent = t.cta;
     start.disabled = !t.id;
+    // re-run the little fade-in on the text block
+    text.replaceChildren(title, blurb, chips, actions, sources, recent);
   }
   function launch() {
     const t = TOOLS[sel];
@@ -66,16 +68,19 @@ export function render(root, { navigate }) {
   start.onclick = launch;
 
   const openPicked = async (opts) => { const f = await pickFile(opts); if (f) window.__openFile(f); };
+  const actions = h('div', { class: 'row hero-actions', style: { marginTop: '0.5rem' } }, start,
+    h('span', { class: 'muted', style: { fontSize: '0.875rem' } }, 'or drop a file anywhere'));
+  const sources = h('div', { class: 'src-btns hero-sources', style: { marginTop: '0.25rem' } },
+    h('button', { class: 'btn', onclick: () => openPicked({}) }, h('span', { html: ICONS.folder, style: { display: 'contents' } }), 'Files'),
+    h('button', { class: 'btn', onclick: () => openPicked({ accept: 'image/*,video/*' }) }, h('span', { html: ICONS.photo, style: { display: 'contents' } }), 'Photos'),
+    h('button', { class: 'btn', onclick: () => openPicked({ accept: 'video/*', capture: 'environment' }) }, h('span', { html: ICONS.camera, style: { display: 'contents' } }), 'Camera'));
+  const recent = shelfStrip({ title: 'Recent files', onPick: (f) => window.__openFile(f) });
+  recent.classList.add('hero-recent');
+  const text = h('div', { class: 'hero-text' });
   root.append(h('section', { class: 'home' },
-    h('div', { class: 'home-glow' }), art,
+    h('div', { class: 'home-glow' }),
     h('div', { class: 'wrap' }, row),
-    h('div', { class: 'wrap hero' }, title, blurb, chips,
-      h('div', { class: 'row', style: { marginTop: '8px' } }, start,
-        h('span', { class: 'muted', style: { fontSize: '14px' } }, 'or drop a file anywhere')),
-      h('div', { class: 'src-btns', style: { marginTop: '4px' } },
-        h('button', { class: 'btn', onclick: () => openPicked({}) }, h('span', { html: ICONS.folder, style: { display: 'contents' } }), 'Files'),
-        h('button', { class: 'btn', onclick: () => openPicked({ accept: 'image/*,video/*' }) }, h('span', { html: ICONS.photo, style: { display: 'contents' } }), 'Photos'),
-        h('button', { class: 'btn', onclick: () => openPicked({ accept: 'video/*', capture: 'environment' }) }, h('span', { html: ICONS.camera, style: { display: 'contents' } }), 'Camera'))),
+    h('div', { class: 'wrap hero' }, text, art),
     h('div', { class: 'hints' }, h('div', { class: 'wrap' },
       h('span', {}, h('kbd', { class: 'kbd' }, '←'), h('kbd', { class: 'kbd' }, '→'), 'Choose'),
       h('span', {}, h('kbd', { class: 'kbd' }, 'Enter'), 'Start'),

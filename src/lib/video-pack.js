@@ -17,11 +17,19 @@ export function openVideo(file) {
     const url = URL.createObjectURL(file);
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true; video.preload = 'auto'; video.crossOrigin = 'anonymous';
+    // Some browsers read a video's details but can't decode its picture (e.g. HEVC, or
+    // H.264 without the codec). No error fires then, so check for a picture and set a time limit.
+    let settled = false;
+    const fail = () => { if (settled) return; settled = true; clearTimeout(timer); URL.revokeObjectURL(url); video.removeAttribute('src'); reject(new Error('unsupported')); };
+    const timer = setTimeout(fail, 15000);
+    video.onloadedmetadata = () => { if (!video.videoWidth) fail(); };
     video.onloadeddata = () => {
-      if (!video.videoWidth || !isFinite(video.duration)) { reject(new Error('unsupported')); return; }
+      if (settled) return;
+      if (!video.videoWidth || !isFinite(video.duration)) { fail(); return; }
+      settled = true; clearTimeout(timer);
       resolve({ video, url, duration: video.duration, width: video.videoWidth, height: video.videoHeight });
     };
-    video.onerror = () => { URL.revokeObjectURL(url); reject(new Error('unsupported')); };
+    video.onerror = fail;
     video.src = url;
   });
 }
