@@ -1,60 +1,92 @@
-# Large PPTX → PDF Converter
+# File Converter
 
-A web page and a Node.js server that convert PowerPoint files (`.ppt`, `.pptx`) to PDF using LibreOffice. It's built for big presentations (150 MB and up): it uploads the file in pieces and converts it in the background, so the browser never times out.
+Turns a file into another format for real: it reads the file and writes a new one, instead of renaming the extension. It only offers formats your file can actually become, rates each one, and shows a preview before you download.
 
-> A safer, simpler version of this server lives in the `web-app` branch under `server/`. It also handles Word, Excel and OpenDocument files. See **Known issues** below for why.
+This branch started as a PowerPoint → PDF converter (`new-ppt-pdf`). It now handles images, documents, data, audio and video. Everything runs in your browser, so files aren't uploaded. The one exception is Office files, which use a small LibreOffice server you can run yourself.
 
-## What it can do
+The same converter is the **Convert** tool in the Tools web app (`main`). In the web app its results can also go straight to Video → AI or QR codes.
 
-- **Upload large files in pieces:**
-  - The page splits the file into 5 MB chunks and sends them one after another.
-  - A failed chunk is retried with an increasing wait between tries, so a slow or patchy connection doesn't kill the whole upload.
-- **Convert in the background:**
-  - Once every chunk has arrived, the server starts LibreOffice headless and answers right away with `202 Accepted`.
-  - It doesn't hold the request open while LibreOffice works, which avoids hosting timeouts.
-- **Live status:**
-  - The page asks the server for progress every 3 seconds (`pending → uploading → uploaded → processing → complete / failed`) and shows a status log.
-  - When the PDF is ready, it offers a download.
-- **Sensible download name:** `My Deck.pptx` downloads as `My Deck.pdf`.
-- **Cleans up the input:** the uploaded PowerPoint is deleted after conversion, whether it worked or not.
-- **Ready for Docker:** the `Dockerfile` installs Node 20, LibreOffice and Noto/DejaVu fonts, so slides render with the right text.
+## What it converts
 
-## How it fits together
+| Your file | Can become | Quality |
+|---|---|---|
+| **Images:** PNG, JPG, WebP, GIF, BMP, AVIF, SVG, ICO | PNG, JPG, WebP, ICO (256 px app/web icon), PDF | great (ICO: good) |
+| **PDF** | PNG or JPG, one image per page (zipped if more than one); TXT | great; TXT good (scanned pages have no text) |
+| **Word (.docx)** | HTML, Markdown, TXT; PDF | TXT great; HTML and MD good; PDF basic (text and headings) or exact with the server |
+| **Markdown** | HTML, TXT, PDF | great; PDF basic |
+| **Text** | PDF, HTML, Markdown | great; PDF good |
+| **HTML** | TXT, Markdown, PDF | good; PDF basic |
+| **CSV / TSV** | JSON, TSV/CSV, HTML table | great (quoted commas handled) |
+| **JSON** (a list of records) | CSV | good |
+| **Audio:** MP3, WAV, OGG, M4A, AAC, FLAC, Opus, WMA, AIFF | MP3, WAV, M4A, OGG, FLAC | great |
+| **Video:** MP4, MOV, MKV, WebM, AVI, M4V, WMV, FLV, 3GP, MPG | MP4 (H.264, plays everywhere), WebM, GIF (first 15 s), MP3 or WAV (just the sound) | great; WebM and GIF good |
+| **Video that won't play** (e.g. HEVC phone clips) | MP4 re-encode | great |
+| **Office:** PPTX, PPT, PPS(X), XLSX, XLS, DOC, ODP, ODS, ODT, RTF | PDF | great, exact layout (needs the server) |
 
-| File | Role |
+**Quality key:**
+- **great:** matches the original
+- **good:** small differences
+- **basic:** text only
+
+**Also:**
+- **Drop anywhere.** Drag a file onto any part of the page, or pick one. On phones you get the normal file picker.
+- **Preview first.** Images, audio and video players, rendered PDF pages, a sandboxed HTML preview, or the text itself.
+- **Download or share.** On phones the Web Share API sends the result straight to another app.
+- **"Done this session" list.** Re-download anything you converted, or convert a result again.
+- **Recent files** you've opened, to reuse them.
+- **Cancel** any long conversion.
+
+## How it works
+
+| Part | Engine |
 |---|---|
-| `index.html` | The upload page (Tailwind). It chunks the upload, retries failures, checks status and downloads. It points to the server in `BASE_URL`, which is set to a Render deployment. |
-| `server.js` | Express server on port 3000. It creates upload sessions, receives chunks, starts the conversion, reports status and serves the PDF. |
-| `converter.js` | Runs LibreOffice for one job, renames the output and updates the job status. |
-| `Dockerfile` | Image with Node 20 and LibreOffice. |
+| Images | The browser's own decoder (`createImageBitmap`) and canvas; PDF via `pdf-lib` |
+| PDF reading | `pdfjs-dist` (renders pages, extracts text) |
+| Word | `mammoth` (docx → HTML), then the app's own HTML → Markdown / text / PDF |
+| Markdown | `marked` |
+| Audio & video | `ffmpeg.wasm` (single-thread core, served from this site, about 32 MB, loaded only when needed) |
+| ZIP files | `fflate` |
+| Office → PDF | LibreOffice, on the server in `server/` |
 
-### API
-
-| Method & path | What it does |
-|---|---|
-| `POST /api/upload/session` | Body `{ fileName, fileSize }`. Returns `{ sessionId }`. |
-| `POST /api/upload/chunk/:sessionId?chunkIndex=N` | Raw chunk bytes as the body. |
-| `POST /api/upload/complete/:sessionId` | Starts the conversion. Returns `202`. |
-| `GET /api/conversion/status/:sessionId` | Returns `{ status, progress, downloadUrl, error }`. |
-| `GET /api/download/:sessionId` | Streams the PDF. |
-
-## How to run it
+## Run it
 
 ```bash
-docker build -t pptx-pdf .
-docker run -p 3000:3000 pptx-pdf
+npm install      # also copies the ffmpeg core into public/ffmpeg
+npm run dev      # http://localhost:5173
+npm run build    # static site in dist/ (deploys to Vercel as is)
 ```
 
-Then set `BASE_URL` in `index.html` to `http://localhost:3000` and open the page.
+To turn on Office files, set `VITE_OFFICE_API` to your server's address before building, for example `VITE_OFFICE_API=https://office.example.com npm run build`.
 
-Without Docker you need Node 20+ and LibreOffice installed (`libreoffice` must be on your PATH). Then run `npm install` and `npm start`.
+## The Office server (`server/`)
 
-## Known issues
+This replaces the old `server.js` and `converter.js`. The old code put the uploaded file's name into a shell command, so a crafted filename could run commands on the server.
 
-- **Security (serious):** `converter.js` builds a shell command from the uploaded file's name and runs it with `exec`. A file named with shell characters (`;`, `$( )`, backticks) can run commands on the server. Don't expose this server publicly as it is. The `web-app` branch's `server/` fixes this: it saves uploads under a fixed name and calls LibreOffice with `execFile`, with no shell.
-- **Filenames with spaces:** the shell command isn't quoted, so these fail to convert.
-- **Jobs are kept in memory:** a server restart loses every job in progress.
-- **PDFs are never deleted:** converted files stay in `uploads/` until someone removes them.
-- **Open to any site:** CORS allows every origin.
-- **Chunk order:** chunks are appended in the order they arrive. `chunkIndex` isn't used to put them in order, so this only works because the page sends one chunk at a time.
-- **Formats:** only PowerPoint files are accepted.
+- **Safe with any upload.** It's saved as `input.<ext>` in a fresh temp folder. The extension must be on an allow-list. LibreOffice is started with `execFile` (no shell), with its own profile per job.
+- **Limits:** upload size, a time limit per job, and a queue (2 conversions at a time by default). Temp files are deleted after every job.
+- **Only sites you list can call it** (`ALLOWED_ORIGINS`).
+- **No npm packages:** it uses only Node 20's built-in modules.
+
+LibreOffice is too large for Vercel, so host the server on Render, Railway, Fly.io or Google Cloud Run:
+
+```bash
+cd server
+docker build -t office-converter .
+docker run -p 3000:3000 -e ALLOWED_ORIGINS=https://your-site.vercel.app office-converter
+```
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `ALLOWED_ORIGINS` | (none) | Comma-separated sites allowed to call it |
+| `MAX_UPLOAD_MB` | 200 | Largest upload |
+| `CONVERT_TIMEOUT_MS` | 180000 | Stop LibreOffice after this long |
+| `MAX_JOBS` | 2 | Conversions at the same time |
+
+API: `POST /api/convert?to=pdf&ext=pptx` with the raw file as the body; it returns the PDF. `GET /health` returns `ok`.
+
+## Limits
+
+- **Memory.** Audio and video use the device's memory: files over 1.5 GB are refused, and long 4K videos can be too much for a phone.
+- **Speed.** WebM is slow to make in a browser. MP4 is much faster.
+- **Word → PDF without the server** keeps text and headings, not the exact layout.
+- **Scanned PDFs** have no text to extract, because there's no OCR.

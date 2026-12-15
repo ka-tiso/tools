@@ -1,0 +1,9 @@
+{
+  "name": "tools-office-converter",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Office → PDF converter (LibreOffice) for the Tools web app.",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=20" }
+}
