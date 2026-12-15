@@ -42,6 +42,10 @@ window.addEventListener('hashchange', () => {
 });
 
 /* ---------- shell ---------- */
+// The T4F logo: a ring with pixel letters, drawn in the theme's accent colour (glow comes from CSS).
+const LOGO = '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="4"/>'
+  + '<path fill="currentColor" d="M12.5 24h12v3H20v13h-3V27h-4.5zM28.5 24h3v8h5v-8h3v16h-3v-5h-8zM42.5 24h9v3h-6v3.5h5v3h-5V40h-3z"/></svg>';
+
 const navButtons = () => {
   const back = h('button', { class: 'nav-btn', onclick: goBack, 'aria-label': 'Back' }, h('span', { html: ICONS.back, style: { display: 'contents' } }), 'Back');
   const fwd = h('button', { class: 'nav-btn', onclick: goFwd, 'aria-label': 'Forward' }, 'Forward', h('span', { html: ICONS.fwd, style: { display: 'contents' } }));
@@ -63,8 +67,8 @@ document.getElementById('app').append(
   h('header', { class: 'topbar' },
     h('div', { class: 'wrap' },
       h('nav', { class: 'nav', 'aria-label': 'Navigation' }, top.back, top.fwd, top.homeBtn),
-      h('a', { class: 'brand', href: '#/', onclick: (e) => { e.preventDefault(); goHome(); } },
-        h('span', { class: 'brand-mark' }, 't//'), h('span', { class: 'brand-name' }, 'tools//')),
+      h('a', { class: 'brand', href: '#/', 'aria-label': 'T4F — home', onclick: (e) => { e.preventDefault(); goHome(); } },
+        h('span', { class: 'brand-mark', 'aria-hidden': 'true', html: LOGO })),
       h('div', { class: 'top-right' },
         h('button', { class: 'icon-btn', 'aria-label': 'Theme and display (T)', onclick: () => navigate('themes'), html: ICONS.sun }),
         soundBtn, clock))),
@@ -108,7 +112,7 @@ async function render() {
   updateNav();
   if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
   cleanup = null; fileHandler = null;
-  document.title = r.title ? `${r.title} · tools//` : 'tools//';
+  document.title = r.title ? `${r.title} · T4F` : 'T4F';
   let mod;
   try { mod = await loadView(r); }
   catch { if (seq === renderSeq) showLoadError(r); return; }
