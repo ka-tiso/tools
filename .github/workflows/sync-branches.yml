@@ -1,0 +1,64 @@
+# One-click merge between main and web-app that never touches README.md.
+# main = the live site and tools. web-app = where new designs are tried out.
+# Each branch keeps its own README.md, whichever way you sync.
+#
+# Run it from GitHub: Actions → "Sync branches" → Run workflow → pick a direction.
+name: Sync branches
+
+on:
+  workflow_dispatch:
+    inputs:
+      direction:
+        description: Which way to merge
+        type: choice
+        options:
+          - "web-app → main (publish a tested design)"
+          - "main → web-app (bring fixes into the test branch)"
+
+permissions:
+  contents: write
+
+concurrency: sync-branches
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge, keeping the destination's README
+        env:
+          DIRECTION: ${{ inputs.direction }}
+        run: |
+          set -euo pipefail
+          if [[ "$DIRECTION" == web-app* ]]; then SRC=web-app; DST=main; else SRC=main; DST=web-app; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$DST" "origin/$DST"
+
+          if git merge-base --is-ancestor "origin/$SRC" HEAD || git diff --quiet HEAD "origin/$SRC" -- . ':(exclude)README.md'; then
+            echo "$DST already has everything from $SRC. Nothing to do."
+            exit 0
+          fi
+
+          git merge --no-ff --no-commit "origin/$SRC" || true
+
+          # Put the destination's README back, whatever the merge did to it.
+          if git cat-file -e "origin/$DST:README.md" 2>/dev/null; then
+            git checkout "origin/$DST" -- README.md
+          else
+            git rm -q --cached --ignore-unmatch README.md; rm -f README.md
+          fi
+
+          CONFLICTS=$(git diff --name-only --diff-filter=U)
+          if [ -n "$CONFLICTS" ]; then
+            echo "::error::These files changed on both branches and need a manual merge: $CONFLICTS"
+            git merge --abort
+            exit 1
+          fi
+
+          git commit -q -m "Sync $SRC into $DST (README.md kept as on $DST)"
+          git push origin "$DST"
+          echo "Merged $SRC into $DST. README.md on $DST is unchanged."

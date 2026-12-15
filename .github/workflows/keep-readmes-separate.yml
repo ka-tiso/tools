@@ -1,0 +1,26 @@
+# main and web-app each keep their own README.md.
+# This check fails any pull request into either branch that would change it,
+# so a merge can't silently replace one README with the other.
+# To change a README on purpose, add the label "readme-change" to the pull request.
+name: Keep READMEs separate
+
+on:
+  pull_request:
+    branches: [main, web-app]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'readme-change') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check README.md is untouched
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- README.md | grep -q .; then
+            echo "::error file=README.md::This pull request would replace README.md on ${{ github.base_ref }}. Use Actions → Sync branches instead (it keeps each branch's README), or add the label readme-change if this is on purpose."
+            exit 1
+          fi
+          echo "README.md on ${{ github.base_ref }} is untouched."
