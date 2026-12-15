@@ -38,10 +38,10 @@ export function render(root, { navigate }) {
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); launch(); }
   });
 
-  function select(i, focus) {
-    if (i !== sel) sound.play('tick');
+  function select(i, focus, auto = false) {
+    if (i !== sel && !auto) sound.play('tick');
     sel = i;
-    localStorage.setItem('tools.lastTile', String(i));
+    if (!auto) localStorage.setItem('tools.lastTile', String(i));
     const t = TOOLS[i];
     tileEls.forEach((el, j) => {
       el.classList.toggle('on', j === i);
@@ -50,6 +50,12 @@ export function render(root, { navigate }) {
       el.tabIndex = j === i ? 0 : -1;
     });
     if (focus) { tileEls[i].focus(); tileEls[i].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
+    if (auto) {
+      // keep keyboard focus on the shown tile, and slide the row so it is in view (phones)
+      if (row.contains(document.activeElement)) tileEls[i].focus({ preventScroll: true });
+      const el = tileEls[i];
+      row.scrollTo({ left: el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2 });
+    }
     art.innerHTML = ICONS[t.icon];
     title.textContent = t.name;
     blurb.textContent = t.blurb;
@@ -89,4 +95,29 @@ export function render(root, { navigate }) {
       h('span', { style: { marginLeft: 'auto' } }, h('span', { class: 'pad-dot' }), 'Controller supported')))));
   select(sel, false);
   requestAnimationFrame(() => tileEls[sel].focus({ preventScroll: true }));
+
+  // Auto-play: while nobody is touching it, the menu flips back and forth through the
+  // tools (not Display or "More soon"), 4 seconds on each. Any input stops it;
+  // it picks up again after 10 seconds of quiet.
+  const PLAY = TOOLS.map((t, i) => (['video', 'convert', 'qr'].includes(t.id) ? i : -1)).filter((i) => i >= 0);
+  const STEP_MS = 4000, RESUME_MS = 10000;
+  let dir = 1, timer = 0, resume = 0;
+  const step = () => {
+    if (document.hidden || !root.isConnected) return;
+    const at = PLAY.indexOf(sel);
+    if (at < 0) { select(PLAY[0], false, true); return; }
+    if (at + dir >= PLAY.length || at + dir < 0) dir = -dir;
+    select(PLAY[at + dir], false, true);
+  };
+  const play = () => { clearInterval(timer); timer = setInterval(step, STEP_MS); };
+  const interrupt = () => { clearInterval(timer); timer = 0; clearTimeout(resume); resume = setTimeout(play, RESUME_MS); };
+  const EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+  for (const ev of EVENTS) window.addEventListener(ev, interrupt, { passive: true, capture: true });
+  row.addEventListener('pointerover', interrupt);
+  play();
+
+  return () => {
+    clearInterval(timer); clearTimeout(resume);
+    for (const ev of EVENTS) window.removeEventListener(ev, interrupt, { capture: true });
+  };
 }
