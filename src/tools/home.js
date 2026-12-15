@@ -1,0 +1,87 @@
+import { h, ICONS, sound, pickFile } from '../ui.js';
+
+const TOOLS = [
+  { id: 'video', name: 'Video → AI', icon: 'video', cta: '▶ Start',
+    blurb: 'Turn any video into a smart frame pack. Calm parts get a few frames, fast action gets every frame — ready to upload to Claude or any AI.',
+    chips: ['mp4 · mov · webm', 'runs on your device', 'contact sheets · pdf · zip'] },
+  { id: 'convert', name: 'Convert', icon: 'convert', cta: '▶ Start',
+    blurb: 'Real conversions, not renamed extensions. Drop a file and only the formats it can truly become light up, with a preview before you download.',
+    chips: ['images · pdf · docs', 'audio · video', 'preview first'] },
+  { id: 'qr', name: 'QR codes', icon: 'qr', cta: '▶ Start',
+    blurb: 'Black & white or full colour with your logo. Every code is test-scanned before you can save it, so it works on phones back to 2020.',
+    chips: ['link · wi-fi · contact', 'png · svg', 'scan-tested'] },
+  { id: 'themes', name: 'Display', icon: 'theme', cta: '▶ Open',
+    blurb: 'System, dark and light modes, colorblind-friendly and ANSI-only versions, and monochrome — each with a live preview.',
+    chips: ['8 modes', 'saved on this device'] },
+  { id: null, name: 'More soon', icon: 'plus', cta: 'Coming soon',
+    blurb: 'Every tool in this repo lands here as a new tile.', chips: ['new branch = new tool'] },
+];
+
+export function render(root, { navigate }) {
+  let sel = Number(localStorage.getItem('tools.lastTile') || 0);
+  if (!(sel >= 0 && sel < TOOLS.length)) sel = 0;
+
+  const art = h('div', { class: 'home-art', 'aria-hidden': 'true' });
+  const title = h('h1');
+  const blurb = h('p');
+  const chips = h('div', { class: 'row', style: { gap: '8px' } });
+  const start = h('button', { class: 'btn-primary btn' });
+  const tileEls = TOOLS.map((t, i) => h('button', {
+    class: 'tile', role: 'tab', 'aria-label': t.name, onclick: () => { select(i, true); },
+    ondblclick: () => launch(),
+  }, h('span', { class: 'tile-box', html: ICONS[t.icon] }), h('span', { class: 'tile-name' }, t.name)));
+
+  const row = h('div', { class: 'tiles', role: 'tablist', 'aria-label': 'Tools — use the left and right arrow keys' }, tileEls);
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); select(Math.min(TOOLS.length - 1, sel + 1), true); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); select(Math.max(0, sel - 1), true); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); launch(); }
+  });
+
+  function select(i, focus) {
+    if (i !== sel) sound.play('tick');
+    sel = i;
+    localStorage.setItem('tools.lastTile', String(i));
+    const t = TOOLS[i];
+    tileEls.forEach((el, j) => {
+      el.classList.toggle('on', j === i);
+      el.classList.toggle('dim', !TOOLS[j].id && j !== i);
+      el.setAttribute('aria-selected', String(j === i));
+      el.tabIndex = j === i ? 0 : -1;
+    });
+    if (focus) { tileEls[i].focus(); tileEls[i].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
+    art.innerHTML = ICONS[t.icon];
+    title.textContent = t.name;
+    blurb.textContent = t.blurb;
+    chips.replaceChildren(...t.chips.map((c) => h('span', { class: 'chip' }, c)));
+    start.textContent = t.cta;
+    start.disabled = !t.id;
+  }
+  function launch() {
+    const t = TOOLS[sel];
+    if (!t.id) return;
+    sound.play('ok');
+    navigate(t.id);
+  }
+  start.onclick = launch;
+
+  const openPicked = async (opts) => { const f = await pickFile(opts); if (f) window.__openFile(f); };
+  root.append(h('section', { class: 'home' },
+    h('div', { class: 'home-glow' }), art,
+    h('div', { class: 'wrap' }, row),
+    h('div', { class: 'wrap hero' }, title, blurb, chips,
+      h('div', { class: 'row', style: { marginTop: '8px' } }, start,
+        h('span', { class: 'muted', style: { fontSize: '14px' } }, 'or drop a file anywhere')),
+      h('div', { class: 'src-btns', style: { marginTop: '4px' } },
+        h('button', { class: 'btn', onclick: () => openPicked({}) }, h('span', { html: ICONS.folder, style: { display: 'contents' } }), 'Files'),
+        h('button', { class: 'btn', onclick: () => openPicked({ accept: 'image/*,video/*' }) }, h('span', { html: ICONS.photo, style: { display: 'contents' } }), 'Photos'),
+        h('button', { class: 'btn', onclick: () => openPicked({ accept: 'video/*', capture: 'environment' }) }, h('span', { html: ICONS.camera, style: { display: 'contents' } }), 'Camera'))),
+    h('div', { class: 'hints' }, h('div', { class: 'wrap' },
+      h('span', {}, h('kbd', { class: 'kbd' }, '←'), h('kbd', { class: 'kbd' }, '→'), 'Choose'),
+      h('span', {}, h('kbd', { class: 'kbd' }, 'Enter'), 'Start'),
+      h('span', {}, h('kbd', { class: 'kbd' }, 'T'), 'Theme'),
+      h('span', {}, h('kbd', { class: 'kbd' }, 'Esc'), 'Back'),
+      h('span', { style: { marginLeft: 'auto' } }, h('span', { class: 'pad-dot' }), 'Controller supported')))));
+  select(sel, false);
+  requestAnimationFrame(() => tileEls[sel].focus({ preventScroll: true }));
+}
