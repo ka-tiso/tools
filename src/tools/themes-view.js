@@ -12,7 +12,7 @@ export function render(root) {
   const about = h('p', { style: { margin: 0, color: 'var(--fg2)', maxWidth: '35rem' } });
 
   pvBody.append(
-    h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'pixel', style: { fontSize: '0.875rem' } }, 'tools//'), h('span', { class: 'muted', style: { fontSize: '0.8125rem' } }, '19:30')),
+    h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'pixel', style: { fontSize: '0.875rem' } }, 'T4F'), h('span', { class: 'muted', style: { fontSize: '0.8125rem' } }, '19:30')),
     h('div', { class: 'pv-tiles' }, h('div', { class: 'pv-tile on', html: ICONS.video, style: { padding: '1.5rem' } }), h('div', { class: 'pv-tile' }), h('div', { class: 'pv-tile' }), h('div', { class: 'pv-tile' })),
     h('div', { class: 'pixel', style: { fontSize: '1.75rem' } }, 'Video → AI'),
     h('div', { style: { fontSize: '0.875rem', color: 'var(--muted)' } }, 'Turn any video into a smart frame pack.'),
