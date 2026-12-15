@@ -26,6 +26,8 @@ function roundRect(ctx, x, y, w, hh, rad) {
 }
 
 /** Draw the code onto a canvas `size` px square. */
+const DOT_R = 0.5, DOT_BRIDGE = 0.62;
+
 export function drawQr(canvas, m, { fg, bg, dots = 'square', logo = null, size = 600 }) {
   const n = m.length, total = n + QUIET * 2, cell = size / total;
   canvas.width = canvas.height = size;
@@ -35,7 +37,14 @@ export function drawQr(canvas, m, { fg, bg, dots = 'square', logo = null, size =
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     if (!m[r][c] || isFinder(r, c, n)) continue;
     const x = (c + QUIET) * cell, y = (r + QUIET) * cell;
-    if (dots === 'dots') { ctx.beginPath(); ctx.arc(x + cell / 2, y + cell / 2, cell * 0.46, 0, Math.PI * 2); ctx.fill(); }
+    if (dots === 'dots') {
+      // Full-size dots, joined to dark neighbours by a short bridge. Loose dots with gaps
+      // between them fail on many phone scanners; joined dots still look dotted but read reliably.
+      ctx.beginPath(); ctx.arc(x + cell / 2, y + cell / 2, cell * DOT_R, 0, Math.PI * 2); ctx.fill();
+      const t = cell * DOT_BRIDGE, o = (cell - t) / 2;
+      if (c + 1 < n && m[r][c + 1] && !isFinder(r, c + 1, n)) ctx.fillRect(x + cell / 2, y + o, cell, t);
+      if (r + 1 < n && m[r + 1][c] && !isFinder(r + 1, c, n)) ctx.fillRect(x + o, y + cell / 2, t, cell);
+    }
     else if (dots === 'rounded') { roundRect(ctx, x + 0.04 * cell, y + 0.04 * cell, cell * 0.92, cell * 0.92, cell * 0.32); ctx.fill(); }
     else ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(cell), Math.ceil(cell));
   }
@@ -111,7 +120,12 @@ export function qrSvg(m, { fg, bg, dots = 'square', logoDataUrl = null, logoAspe
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     if (!m[r][c] || isFinder(r, c, n)) continue;
     const x = c + QUIET, y = r + QUIET;
-    if (dots === 'dots') parts.push(`<circle cx="${x + 0.5}" cy="${y + 0.5}" r="0.46" fill="${fg}"/>`);
+    if (dots === 'dots') {
+      parts.push(`<circle cx="${x + 0.5}" cy="${y + 0.5}" r="${DOT_R}" fill="${fg}"/>`);
+      const o = (1 - DOT_BRIDGE) / 2;
+      if (c + 1 < n && m[r][c + 1] && !isFinder(r, c + 1, n)) parts.push(`<rect x="${x + 0.5}" y="${y + o}" width="1" height="${DOT_BRIDGE}" fill="${fg}"/>`);
+      if (r + 1 < n && m[r + 1][c] && !isFinder(r + 1, c, n)) parts.push(`<rect x="${x + o}" y="${y + 0.5}" width="${DOT_BRIDGE}" height="1" fill="${fg}"/>`);
+    }
     else if (dots === 'rounded') parts.push(`<rect x="${x + 0.04}" y="${y + 0.04}" width="0.92" height="0.92" rx="0.32" fill="${fg}"/>`);
     else path += `M${x} ${y}h1v1h-1z`;
   }

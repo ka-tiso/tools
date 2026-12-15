@@ -1,19 +1,20 @@
-import { h, ICONS, loading, download, shareOrDownload, pickFile, toast, sound, fmtBytes, fmtTime, baseName, Cancelled } from '../ui.js';
+import { h, ICONS, loading, download, shareOrDownload, pickFile, toast, sound, fmtBytes, fmtTime, baseName, Cancelled, sendTo, shelfStrip } from '../ui.js';
+import { shelve, isVideo, asFile } from '../lib/shelf.js';
 import { openVideo, analyse, plan, extract, contactSheets, storyboardPdf, zipPack, sheetsZip, promptText, DETAIL } from '../lib/video-pack.js';
 
 const isPhone = () => matchMedia('(pointer: coarse)').matches && innerWidth < 900;
 
-export function render(root, { file, onFile, navigate }) {
+export function render(root, { file, onFile, openIn }) {
   const st = { info: null, an: null, name: '', detail: 1, maxFrames: 600, format: 'sheets', frames: [], removed: new Set(), cache: new Map(), busy: false };
-  const body = h('div', { class: 'stack', style: { gap: '24px' } });
+  const body = h('div', { class: 'stack', style: { gap: '1.5rem' } });
   root.append(h('div', { class: 'wrap page' },
     h('h1', { class: 'page-title' }, 'Video → AI'),
-    h('p', { class: 'muted', style: { margin: '0 0 24px' } }, 'Smart frames for Claude or any AI that reads images. Your video never leaves this device.'),
+    h('p', { class: 'muted', style: { margin: '0 0 1.5rem' } }, 'Smart frames for Claude or any AI that reads images. Your video never leaves this device.'),
     body));
 
   const start = async (f) => {
     if (!f) return;
-    if (!(f.type.startsWith('video/') || /\.(mp4|mov|mkv|webm|avi|m4v|ogv)$/i.test(f.name))) { toast('That is not a video file. Try the Convert tool for other files.'); return; }
+    if (!isVideo(f)) { toast('That isn’t a video, so it went to Convert instead.'); openIn('convert', f); return; }
     if (st.busy) return;
     await load(f);
   };
@@ -22,14 +23,15 @@ export function render(root, { file, onFile, navigate }) {
   function empty() {
     body.replaceChildren(h('label', { class: 'dropzone', tabindex: '0', onclick: async (e) => { e.preventDefault(); start(await pickFile({ accept: 'video/*' })); },
       onkeydown: async (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(await pickFile({ accept: 'video/*' })); } } },
-      h('div', { html: ICONS.upload, style: { width: '56px', height: '56px', color: 'var(--accent)' } }),
+      h('div', { html: ICONS.upload, style: { width: '3.5rem', height: '3.5rem', color: 'var(--accent)' } }),
       h('div', { class: 'pixel' }, 'Drop a video here'),
       h('div', { class: 'muted' }, 'mp4, mov, webm — anything your browser can play'),
       h('span', { class: 'btn-primary btn', style: { pointerEvents: 'none' } }, 'Choose video')),
     h('div', { class: 'src-btns', style: { margin: '0 auto' } },
       h('button', { class: 'btn', onclick: async () => start(await pickFile({ accept: 'video/*' })) }, h('span', { html: ICONS.folder, style: { display: 'contents' } }), 'Files'),
       h('button', { class: 'btn', onclick: async () => start(await pickFile({ accept: 'video/*' })) }, h('span', { html: ICONS.photo, style: { display: 'contents' } }), 'Gallery'),
-      h('button', { class: 'btn', onclick: async () => start(await pickFile({ accept: 'video/*', capture: 'environment' })) }, h('span', { html: ICONS.camera, style: { display: 'contents' } }), 'Camera')));
+      h('button', { class: 'btn', onclick: async () => start(await pickFile({ accept: 'video/*', capture: 'environment' })) }, h('span', { html: ICONS.camera, style: { display: 'contents' } }), 'Camera')),
+    shelfStrip({ title: 'Recent videos', filter: isVideo, onPick: start }));
   }
 
   async function load(f) {
@@ -43,11 +45,16 @@ export function render(root, { file, onFile, navigate }) {
       try { st.info = await openVideo(f); }
       catch {
         ui.close(); st.busy = false;
-        body.replaceChildren(h('div', { class: 'note note-bad' }, 'Your browser can\'t play this video format. ',
-          h('a', { href: '#/convert', onclick: (e) => { e.preventDefault(); window.__openFile(f); } }, 'Convert it to MP4 first'), ', then bring it back here.'));
+        body.replaceChildren(h('div', { class: 'card stack', style: { maxWidth: '40rem' } },
+          h('h2', { class: 'section-title' }, 'This browser can’t play that video'),
+          h('p', { class: 'muted', style: { margin: 0 } }, `${f.name} needs converting to MP4 first. It’s done on your device, then the video comes straight back here.`),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn-primary btn', onclick: () => openIn('convert', f, { auto: 'mp4', then: 'video' }) }, 'Convert to MP4 and continue'),
+            h('button', { class: 'btn', onclick: empty }, 'Pick another video'))));
         return;
       }
-      st.name = f.name; st.size = f.size;
+      st.name = f.name; st.size = f.size; st.file = f;
+      shelve(f, 'Video → AI');
       if (isPhone() && st.info.duration > 15 * 60) toast('Long video on a phone — this may take a while and use a lot of memory.', 5000);
       st.an = await analyse(st.info, { signal: ctl.signal, onProgress: (p) => ui.set(p * 70, p < 0.5 ? 'Reading video in 1-second chunks…' : 'Measuring motion and finding scene cuts…') });
       await replan(ui, ctl.signal, 70);
@@ -67,14 +74,14 @@ export function render(root, { file, onFile, navigate }) {
   const kept = () => st.frames.filter((f) => !st.removed.has(f.t.toFixed(3)));
 
   function timeline() {
-    const c = h('canvas', { role: 'img', 'aria-label': 'Motion over time, with kept frames and scene cuts', style: { width: '100%', height: '150px', display: 'block' } });
+    const c = h('canvas', { role: 'img', 'aria-label': 'Motion over time, with kept frames and scene cuts', style: { width: '100%', height: '9.375rem', display: 'block' } });
     const draw = () => {
       const css = getComputedStyle(document.documentElement);
       const col = (n) => css.getPropertyValue(n).trim();
-      const w = c.clientWidth || 800, hh = 150, dpr = devicePixelRatio || 1;
+      const w = c.clientWidth || 800, hh = c.clientHeight || 150, dpr = devicePixelRatio || 1;
       c.width = w * dpr; c.height = hh * dpr;
       const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
-      const D = st.an.duration, barsH = 110;
+      const D = st.an.duration, barsH = hh - 40;
       const n = st.an.chunks.length, bw = w / n;
       for (const ch of st.an.chunks) {
         const bh = Math.max(2, ch.intensity * (barsH - 6));
@@ -97,9 +104,9 @@ export function render(root, { file, onFile, navigate }) {
   function results() {
     const a = st.an;
     const tl = timeline();
-    const grid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '10px' } });
+    const grid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(9.375rem, 1fr))', gap: '0.625rem' } });
     const countEl = h('h2', { class: 'section-title' });
-    const summary = h('div', { class: 'mono', style: { fontSize: '13px', padding: '12px 14px', borderRadius: '10px', background: 'var(--surf2)', lineHeight: '1.6' } });
+    const summary = h('div', { class: 'mono', style: { fontSize: '0.8125rem', padding: '0.75rem 0.875rem', borderRadius: '0.625rem', background: 'var(--surf2)', lineHeight: '1.6' } });
     const paintGrid = () => {
       const all = st.frames;
       countEl.textContent = `Preview · ${kept().length} frames kept`;
@@ -110,7 +117,7 @@ export function render(root, { file, onFile, navigate }) {
           'aria-pressed': String(!off), 'aria-label': `Frame at ${fmtTime(f.t, 1)} — ${off ? 'removed, click to keep' : 'kept, click to remove'}`,
           onclick: () => { off ? st.removed.delete(key) : st.removed.add(key); paintGrid(); tl.draw(); paintSummary(); },
         }, h('img', { src: f.url, alt: '', loading: 'lazy', style: { width: '100%', aspectRatio: `${f.w} / ${f.h}`, objectFit: 'cover', display: 'block' } }),
-        h('div', { class: 'mono', style: { padding: '6px 8px', fontSize: '12px', display: 'flex', justifyContent: 'space-between', color: f.tag === 'action' ? 'var(--accent)' : f.tag === 'cut' ? 'var(--warn)' : 'var(--muted)' } },
+        h('div', { class: 'mono', style: { padding: '0.375rem 0.5rem', fontSize: '0.75rem', display: 'flex', justifyContent: 'space-between', color: f.tag === 'action' ? 'var(--accent)' : f.tag === 'cut' ? 'var(--warn)' : 'var(--muted)' } },
           h('span', {}, fmtTime(f.t, 1)), h('span', {}, off ? 'removed' : f.tag === 'start' ? 'start' : f.tag)));
       }));
     };
@@ -124,7 +131,7 @@ export function render(root, { file, onFile, navigate }) {
     };
 
     const detailIn = h('input', { type: 'range', class: 'range', min: 0, max: 4, step: 1, value: st.detail, id: 'detail' });
-    const detailLabel = h('span', { class: 'mono', style: { fontSize: '12px', color: 'var(--accent)' } }, DETAIL[st.detail].label);
+    const detailLabel = h('span', { class: 'mono', style: { fontSize: '0.75rem', color: 'var(--accent)' } }, DETAIL[st.detail].label);
     detailIn.addEventListener('input', () => { detailLabel.textContent = DETAIL[+detailIn.value].label; });
     detailIn.addEventListener('change', async () => {
       st.detail = +detailIn.value;
@@ -134,9 +141,9 @@ export function render(root, { file, onFile, navigate }) {
       finally { ui.close(); }
       paintGrid(); tl.draw(); paintSummary();
     });
-    const fmtOpt = (val, title, desc) => h('label', { class: 'row', style: { gap: '10px', padding: '12px', border: '1px solid var(--line)', borderRadius: '10px', alignItems: 'flex-start', flexWrap: 'nowrap', cursor: 'pointer' } },
-      h('input', { type: 'radio', name: 'fmt', value: val, checked: st.format === val, style: { accentColor: 'var(--accent)', marginTop: '4px', width: '18px', height: '18px', flex: 'none' }, onchange: () => { st.format = val; paintSummary(); } }),
-      h('span', {}, h('strong', {}, title), h('br'), h('span', { class: 'muted', style: { fontSize: '14px' } }, desc)));
+    const fmtOpt = (val, title, desc) => h('label', { class: 'row', style: { gap: '0.625rem', padding: '0.75rem', border: '1px solid var(--line)', borderRadius: '0.625rem', alignItems: 'flex-start', flexWrap: 'nowrap', cursor: 'pointer' } },
+      h('input', { type: 'radio', name: 'fmt', value: val, checked: st.format === val, style: { accentColor: 'var(--accent)', marginTop: '0.25rem', width: '1.125rem', height: '1.125rem', flex: 'none' }, onchange: () => { st.format = val; paintSummary(); } }),
+      h('span', {}, h('strong', {}, title), h('br'), h('span', { class: 'muted', style: { fontSize: '0.875rem' } }, desc)));
 
     const dlBtn = h('button', { class: 'btn-primary btn' }, isPhone() ? 'Share to an AI app' : 'Download pack');
     const altBtn = h('button', { class: 'btn' }, isPhone() ? 'Save to phone' : 'Share');
@@ -163,38 +170,40 @@ export function render(root, { file, onFile, navigate }) {
       } catch (e) { if (!(e instanceof Cancelled)) { console.error(e); toast('Could not build the pack.'); } return null; }
       finally { ui.close(); }
     }
-    const doDownload = async () => { const r = await build(); if (r) { download(r.blob, r.name); sound.play('ok'); toast('Pack saved. Paste the prompt with it in your AI chat.'); } };
-    const doShare = async () => { const r = await build(); if (r) { await shareOrDownload(r.blob, r.name, prompt()); sound.play('ok'); } };
+    const kept_ = (r) => { if (r) shelve(asFile(r.blob, r.name), 'Video → AI'); return r; };
+    const doDownload = async () => { const r = kept_(await build()); if (r) { download(r.blob, r.name); sound.play('ok'); toast('Pack saved. Paste the prompt with it in your AI chat.'); } };
+    const doShare = async () => { const r = kept_(await build()); if (r) { await shareOrDownload(r.blob, r.name, prompt()); sound.play('ok'); } };
     dlBtn.onclick = isPhone() ? doShare : doDownload;
     altBtn.onclick = isPhone() ? doDownload : doShare;
     copyBtn.onclick = async () => { try { await navigator.clipboard.writeText(prompt()); toast('Prompt copied'); } catch { toast('Could not copy — your browser blocked it.'); } };
 
     body.replaceChildren(
       h('div', { class: 'row', style: { justifyContent: 'space-between' } },
-        h('div', { class: 'row', style: { gap: '8px' } },
+        h('div', { class: 'row', style: { gap: '0.5rem' } },
           h('span', { class: 'chip', style: { color: 'var(--fg)' } }, st.name), h('span', { class: 'chip' }, fmtTime(a.duration)),
           h('span', { class: 'chip' }, `${a.width}×${a.height}`), h('span', { class: 'chip' }, `≈${a.fps} fps`), h('span', { class: 'chip' }, fmtBytes(st.size)),
           h('span', { class: 'chip ok' }, `${a.cuts.length} scene cuts`)),
         h('button', { class: 'btn', onclick: async () => start(await pickFile({ accept: 'video/*' })) }, 'Another video')),
-      h('section', { class: 'card stack', style: { gap: '10px' }, 'aria-label': 'Motion timeline' },
+      h('section', { class: 'card stack', style: { gap: '0.625rem' }, 'aria-label': 'Motion timeline' },
         h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('h2', { class: 'section-title' }, 'Motion timeline'),
-          h('div', { class: 'row muted', style: { gap: '16px', fontSize: '13px' } },
-            h('span', {}, h('span', { style: { display: 'inline-block', width: '10px', height: '10px', background: 'var(--accent)', opacity: .6, marginRight: '6px' } }), 'motion per second'),
-            h('span', {}, h('span', { style: { display: 'inline-block', width: '2px', height: '12px', background: 'var(--accent)', marginRight: '6px' } }), 'frame kept'),
-            h('span', {}, h('span', { style: { display: 'inline-block', height: '12px', borderLeft: '2px dashed var(--warn)', marginRight: '6px' } }), 'scene cut'))),
+          h('div', { class: 'row muted', style: { gap: '1rem', fontSize: '0.8125rem' } },
+            h('span', {}, h('span', { style: { display: 'inline-block', width: '0.625rem', height: '0.625rem', background: 'var(--accent)', opacity: .6, marginRight: '0.375rem' } }), 'motion per second'),
+            h('span', {}, h('span', { style: { display: 'inline-block', width: '0.125rem', height: '0.75rem', background: 'var(--accent)', marginRight: '0.375rem' } }), 'frame kept'),
+            h('span', {}, h('span', { style: { display: 'inline-block', height: '0.75rem', borderLeft: '0.125rem dashed var(--warn)', marginRight: '0.375rem' } }), 'scene cut'))),
         tl.el),
       h('div', { class: 'split' },
-        h('section', { class: 'main stack', style: { gap: '12px' }, 'aria-label': 'Frames' }, h('div', { class: 'row', style: { justifyContent: 'space-between' } }, countEl, h('span', { class: 'muted', style: { fontSize: '13px' } }, 'click a frame to drop it')), grid),
+        h('section', { class: 'main stack', style: { gap: '0.75rem' }, 'aria-label': 'Frames' }, h('div', { class: 'row', style: { justifyContent: 'space-between' } }, countEl, h('span', { class: 'muted', style: { fontSize: '0.8125rem' } }, 'click a frame to drop it')), grid),
         h('aside', { class: 'side card card-hot stack sticky', 'aria-label': 'Build the pack' },
           h('h2', { class: 'section-title' }, 'Build the pack'),
-          h('div', { class: 'stack', style: { gap: '6px' } }, h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('label', { class: 'label', for: 'detail' }, 'Detail'), detailLabel), detailIn,
-            h('div', { class: 'row muted', style: { justifyContent: 'space-between', fontSize: '12px' } }, h('span', {}, 'fewer frames'), h('span', {}, 'every frame in action'))),
+          h('div', { class: 'stack', style: { gap: '0.375rem' } }, h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('label', { class: 'label', for: 'detail' }, 'Detail'), detailLabel), detailIn,
+            h('div', { class: 'row muted', style: { justifyContent: 'space-between', fontSize: '0.75rem' } }, h('span', {}, 'fewer frames'), h('span', {}, 'every frame in action'))),
           h('fieldset', { style: { border: 0, padding: 0, margin: 0 }, class: 'stack' },
-            h('legend', { class: 'label', style: { marginBottom: '8px' } }, 'Format'),
+            h('legend', { class: 'label', style: { marginBottom: '0.5rem' } }, 'Format'),
             fmtOpt('sheets', 'Contact sheets', '12 frames per image, timestamps printed on. Fewest uploads.'),
             fmtOpt('pdf', 'PDF storyboard', 'One file: the prompt, then every sheet.'),
             fmtOpt('zip', 'ZIP: frames + JSON', 'Every frame, the sheets and a manifest — for developers.')),
-          summary, dlBtn, h('div', { class: 'row' }, altBtn, copyBtn))));
+          summary, dlBtn, h('div', { class: 'row' }, altBtn, copyBtn),
+          sendTo(st.file, st.name, { exclude: 'video', label: 'This video →' }))));
     paintGrid(); paintSummary();
   }
 

@@ -1,4 +1,5 @@
-import { h, ICONS, download, shareOrDownload, pickFile, toast, sound } from '../ui.js';
+import { h, ICONS, download, shareOrDownload, pickFile, toast, sound, shelfStrip } from '../ui.js';
+import { shelve, isImage, asFile } from '../lib/shelf.js';
 import { makeMatrix, drawQr, scanCheck, qrSvg } from '../lib/qr-render.js';
 import { safeQrColors } from '../lib/color.js';
 
@@ -35,25 +36,25 @@ function payload(kind, v) {
   return '';
 }
 
-export function render(root, { onFile }) {
+export function render(root, { onFile, file, handoff, openIn }) {
   const st = {
     kind: 'link', values: { link: { url: '' } }, mode: 'bw',
     fg: '#0E6B2C', bg: '#F2FFEC', dots: 'rounded', logo: null, logoUrl: null, logoName: '', passed: false,
   };
-  const canvas = h('canvas', { width: 600, height: 600, role: 'img', 'aria-label': 'QR code preview', style: { width: '100%', height: 'auto', display: 'block', borderRadius: '12px' } });
-  const empty = h('div', { class: 'muted', style: { textAlign: 'center', padding: '80px 16px' } }, 'Type something to make a code');
-  const previewBox = h('div', { style: { width: 'min(360px, 100%)', alignSelf: 'center', padding: '0', borderRadius: '16px', boxShadow: '0 0 48px var(--glow-soft)' } }, empty);
-  const checksBox = h('div', { class: 'card', style: { background: 'var(--surf2)', padding: '16px' } });
-  const notes = h('div', { class: 'stack', style: { gap: '8px' } });
-  const pngBtn = h('button', { class: 'btn-primary btn', style: { flex: '2 1 200px' } }, 'Save PNG');
-  const svgBtn = h('button', { class: 'btn', style: { flex: '1 1 110px', minHeight: '56px' } }, 'SVG');
-  const shareBtn = h('button', { class: 'btn', style: { flex: '1 1 110px', minHeight: '56px' } }, 'Share');
+  const canvas = h('canvas', { width: 600, height: 600, role: 'img', 'aria-label': 'QR code preview', style: { width: '100%', height: 'auto', display: 'block', borderRadius: '0.75rem' } });
+  const empty = h('div', { class: 'muted', style: { textAlign: 'center', padding: '5rem 1rem' } }, 'Type something to make a code');
+  const previewBox = h('div', { style: { width: 'min(22.5rem, 100%)', alignSelf: 'center', padding: '0', borderRadius: '1rem', boxShadow: '0 0 3rem var(--glow-soft)' } }, empty);
+  const checksBox = h('div', { class: 'card', style: { background: 'var(--surf2)', padding: '1rem' } });
+  const notes = h('div', { class: 'stack', style: { gap: '0.5rem' } });
+  const pngBtn = h('button', { class: 'btn-primary btn', style: { flex: '2 1 12.5rem' } }, 'Save PNG');
+  const svgBtn = h('button', { class: 'btn', style: { flex: '1 1 6.875rem', minHeight: '3.5rem' } }, 'SVG');
+  const shareBtn = h('button', { class: 'btn', style: { flex: '1 1 6.875rem', minHeight: '3.5rem' } }, 'Share');
 
   const kindBar = h('div', { class: 'pills', role: 'group', 'aria-label': 'What the code holds' });
-  const fieldsBox = h('div', { class: 'stack', style: { gap: '12px' } });
+  const fieldsBox = h('div', { class: 'stack', style: { gap: '0.75rem' } });
   const modeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Style' });
-  const colorBox = h('div', { class: 'stack', style: { gap: '12px' } });
-  const logoName = h('div', { style: { fontSize: '14px', flex: '1', minWidth: '0', overflowWrap: 'anywhere' } });
+  const colorBox = h('div', { class: 'stack', style: { gap: '0.75rem' } });
+  const logoName = h('div', { style: { fontSize: '0.875rem', flex: '1', minWidth: '0', overflowWrap: 'anywhere' } });
 
   function paintKinds() {
     kindBar.replaceChildren(...Object.entries(KINDS).map(([k, d]) => h('button', {
@@ -82,10 +83,10 @@ export function render(root, { onFile }) {
     colorBox.hidden = st.mode !== 'color';
   }
   const colorInput = (key, label) => {
-    const inp = h('input', { type: 'color', value: st[key], 'aria-label': label, style: { width: '44px', height: '44px', padding: 0, border: '1px solid var(--line2)', borderRadius: '8px', background: 'none' } });
-    const code = h('span', { class: 'mono muted', style: { fontSize: '12px', marginLeft: 'auto' } }, st[key]);
+    const inp = h('input', { type: 'color', value: st[key], 'aria-label': label, style: { width: '2.75rem', height: '2.75rem', padding: 0, border: '1px solid var(--line2)', borderRadius: '0.5rem', background: 'none' } });
+    const code = h('span', { class: 'mono muted', style: { fontSize: '0.75rem', marginLeft: 'auto' } }, st[key]);
     inp.addEventListener('input', () => { st[key] = inp.value.toUpperCase(); code.textContent = st[key]; update(); });
-    return h('label', { class: 'row', style: { gap: '10px', flex: '1 1 160px', padding: '8px 10px', border: '1px solid var(--line)', borderRadius: '10px', fontSize: '14px' } }, inp, label, code);
+    return h('label', { class: 'row', style: { gap: '0.625rem', flex: '1 1 10rem', padding: '0.5rem 0.625rem', border: '1px solid var(--line)', borderRadius: '0.625rem', fontSize: '0.875rem' } }, inp, label, code);
   };
   const dotSeg = h('div', { class: 'pills' });
   const paintDots = () => dotSeg.replaceChildren(...[['square', 'Square'], ['rounded', 'Rounded'], ['dots', 'Dots']].map(([k, l]) =>
@@ -108,9 +109,10 @@ export function render(root, { onFile }) {
     img.onerror = () => { toast('That image could not be read.'); URL.revokeObjectURL(url); };
     img.src = url;
   }
-  const logoBtns = h('div', { class: 'row', style: { gap: '8px' } });
+  const logoBtns = h('div', { class: 'row', style: { gap: '0.5rem' } });
+  const logoRecent = h('div');
   function paintLogo() {
-    logoName.replaceChildren(st.logo ? h('span', {}, st.logoName, h('br'), h('span', { class: 'muted', style: { fontSize: '12px' } }, 'covers about 5% of the code · error correction set to High')) : h('span', { class: 'muted' }, 'No logo — optional. Drop an image here or choose one.'));
+    logoName.replaceChildren(st.logo ? h('span', {}, st.logoName, h('br'), h('span', { class: 'muted', style: { fontSize: '0.75rem' } }, 'covers about 5% of the code · error correction set to High')) : h('span', { class: 'muted' }, 'No logo — optional. Drop an image here or choose one.'));
     logoBtns.replaceChildren(
       h('button', { class: 'btn', onclick: async () => setLogo(await pickFile({ accept: 'image/*' })) }, st.logo ? 'Replace' : 'Add logo'),
       ...(st.logo ? [h('button', { class: 'btn', onclick: () => { st.logo = null; st.logoUrl = null; paintLogo(); update(); } }, 'Remove')] : []));
@@ -142,21 +144,23 @@ export function render(root, { onFile }) {
     st.passed = checks.every((c) => c.ok);
     const passCount = checks.filter((c) => c.ok).length;
     checksBox.replaceChildren(
-      h('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '8px' } }, h('strong', {}, 'Scan check'),
-        h('span', { class: `mono ${st.passed ? 'ok' : 'bad'}`, style: { fontSize: '13px' } }, `${st.passed ? 'PASSED' : 'FAILED'} ${passCount}/${checks.length}`)),
-      ...checks.map((c) => h('div', { class: 'row', style: { gap: '10px', fontSize: '14px', color: 'var(--fg2)', flexWrap: 'nowrap' } },
+      h('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '0.5rem' } }, h('strong', {}, 'Scan check'),
+        h('span', { class: `mono ${st.passed ? 'ok' : 'bad'}`, style: { fontSize: '0.8125rem' } }, `${st.passed ? 'PASSED' : 'FAILED'} ${passCount}/${checks.length}`)),
+      ...checks.map((c) => h('div', { class: 'row', style: { gap: '0.625rem', fontSize: '0.875rem', color: 'var(--fg2)', flexWrap: 'nowrap' } },
         h('span', { class: c.ok ? 'ok' : 'bad', 'aria-label': c.ok ? 'passed' : 'failed' }, c.ok ? '✓' : '✕'), c.label)),
-      !st.passed && h('div', { class: 'note note-bad', style: { marginTop: '10px' } }, 'Saving is blocked until every check passes. Try Square shape, Black & white, a smaller logo, or less text.'));
+      !st.passed && h('div', { class: 'note note-bad', style: { marginTop: '0.625rem' } }, 'Saving is blocked until every check passes. Try Square shape, Black & white, a smaller logo, or less text.'));
     setButtons();
   }
-  function setButtons() { for (const b of [pngBtn, svgBtn, shareBtn]) b.disabled = !st.passed; }
+  function setButtons() { for (const b of [pngBtn, svgBtn, shareBtn, moreBtn]) b.disabled = !st.passed; }
 
   const fileBase = () => 'qr-' + st.kind;
   const pngBlob = () => new Promise((res) => {
     const c = drawQr(document.createElement('canvas'), matrix, { fg: colors.fg, bg: colors.bg, dots: st.mode === 'bw' ? 'square' : st.dots, logo: st.logo, size: 1200 });
     c.toBlob(res, 'image/png');
   });
-  pngBtn.onclick = async () => { download(await pngBlob(), fileBase() + '.png'); sound.play('ok'); };
+  pngBtn.onclick = async () => { const b = await pngBlob(); shelve(asFile(b, fileBase() + '.png'), 'QR codes'); download(b, fileBase() + '.png'); sound.play('ok'); };
+  const moreBtn = h('button', { class: 'btn', style: { flex: '1 1 100%' }, onclick: async () => openIn('convert', asFile(await pngBlob(), fileBase() + '.png')) },
+    h('span', { html: ICONS.convert, style: { display: 'contents' } }), 'More formats (JPG, WebP, ICO, PDF) in Convert');
   shareBtn.onclick = async () => { await shareOrDownload(await pngBlob(), fileBase() + '.png'); };
   svgBtn.onclick = () => {
     const s = qrSvg(matrix, { fg: colors.fg, bg: colors.bg, dots: st.mode === 'bw' ? 'square' : st.dots, logoDataUrl: st.logoUrl, logoAspect: st.logo ? st.logo.width / st.logo.height : 1 });
@@ -165,15 +169,28 @@ export function render(root, { onFile }) {
 
   root.append(h('div', { class: 'wrap page' },
     h('h1', { class: 'page-title' }, 'QR codes'),
-    h('p', { class: 'muted', style: { margin: '0 0 24px' } }, 'Every code is test-scanned before you can save it.'),
+    h('p', { class: 'muted', style: { margin: '0 0 1.5rem' } }, 'Every code is test-scanned before you can save it.'),
     h('div', { class: 'split' },
-      h('section', { class: 'card stack main', style: { flex: '1 1 420px' }, 'aria-label': 'Settings' },
+      h('section', { class: 'card stack main', style: { flex: '1 1 26.25rem' }, 'aria-label': 'Settings' },
         kindBar, fieldsBox,
-        h('div', { class: 'stack', style: { gap: '8px' } }, h('div', { class: 'label' }, 'Style'), modeSeg), colorBox,
-        h('div', { class: 'row', style: { padding: '12px', border: '1px dashed var(--line2)', borderRadius: '12px', flexWrap: 'nowrap' } },
-          h('div', { html: ICONS.photo, style: { width: '28px', height: '28px', color: 'var(--accent)', flex: 'none' } }), logoName, logoBtns)),
-      h('section', { class: 'card card-hot stack side', style: { flex: '1 1 460px' }, 'aria-label': 'Preview' },
-        previewBox, notes, checksBox, h('div', { class: 'row' }, pngBtn, svgBtn, shareBtn)))));
-  paintKinds(); paintFields(); paintMode(); paintDots(); paintLogo(); rebuild();
+        h('div', { class: 'stack', style: { gap: '0.5rem' } }, h('div', { class: 'label' }, 'Style'), modeSeg), colorBox,
+        h('div', { class: 'row', style: { padding: '0.75rem', border: '1px dashed var(--line2)', borderRadius: '0.75rem', flexWrap: 'nowrap' } },
+          h('div', { html: ICONS.photo, style: { width: '1.75rem', height: '1.75rem', color: 'var(--accent)', flex: 'none' } }), logoName, logoBtns), logoRecent),
+      h('section', { class: 'card card-hot stack side', style: { flex: '1 1 28.75rem' }, 'aria-label': 'Preview' },
+        previewBox, notes, checksBox, h('div', { class: 'row' }, pngBtn, svgBtn, shareBtn, moreBtn)))));
+  // Logo picks from images used elsewhere this session.
+  logoRecent.append(shelfStrip({ title: 'Recent images', filter: isImage, onPick: setLogo }));
+
+  // Handed a file by another tool: an image becomes the logo, short text becomes the code.
+  async function takeHandoff() {
+    if (!file) return;
+    if (handoff.as === 'text') {
+      const t = (await file.text()).trim();
+      if (/^(https?:\/\/|www\.)\S+$/i.test(t)) { st.kind = 'link'; st.values.link = { url: t }; }
+      else { st.kind = 'text'; st.values.text = { text: t }; }
+      paintKinds(); paintFields(); update();
+    } else if (isImage(file)) setLogo(file);
+  }
+  paintKinds(); paintFields(); paintMode(); paintDots(); paintLogo(); rebuild(); takeHandoff();
   return () => clearTimeout(timer);
 }

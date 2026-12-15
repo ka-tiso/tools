@@ -1,4 +1,5 @@
 // Small DOM helpers, icons, loading screen, toasts and sounds shared by every tool.
+import { nextSteps, shelfItems, onShelf, asFile } from './lib/shelf.js';
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -87,14 +88,14 @@ export function loading({ title, iconName = 'video', onCancel }) {
   const bar = h('div', { class: 'bar indet', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, fill);
   const step = h('div', { class: 'muted' }, 'Starting…');
   const pct = h('span', {}, '');
-  const tip = h('div', { class: 'tip' }, h('span', { class: 'pixel', style: { color: 'var(--accent)', fontSize: '12px' } }, 'TIP '), TIPS[0]);
+  const tip = h('div', { class: 'tip' }, h('span', { class: 'pixel', style: { color: 'var(--accent)', fontSize: '0.75rem' } }, 'TIP '), TIPS[0]);
   let ti = 0;
   const tipTimer = setInterval(() => { ti = (ti + 1) % TIPS.length; tip.lastChild.textContent = TIPS[ti]; }, 5000);
   const cancel = onCancel ? h('button', { class: 'btn cancel pixel', onclick: () => onCancel() }, 'Esc · Cancel') : null;
   const el = h('div', { class: 'loading', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
     h('div', { class: 'loading-tile', html: ICONS[iconName] }),
-    h('div', { class: 'stack', style: { gap: '8px', alignItems: 'center' } }, h('div', { class: 'loading-title' }, title), step),
-    h('div', { class: 'stack', style: { gap: '6px', alignItems: 'stretch' } }, bar, h('div', { class: 'mono muted', style: { fontSize: '12px', display: 'flex', justifyContent: 'space-between' } }, pct, h('span'))),
+    h('div', { class: 'stack', style: { gap: '0.5rem', alignItems: 'center' } }, h('div', { class: 'loading-title' }, title), step),
+    h('div', { class: 'stack', style: { gap: '0.375rem', alignItems: 'stretch' } }, bar, h('div', { class: 'mono muted', style: { fontSize: '0.75rem', display: 'flex', justifyContent: 'space-between' } }, pct, h('span'))),
     tip,
     h('div', { class: 'spinner', html: '<svg viewBox="0 0 28 28" shape-rendering="crispEdges" aria-hidden="true"><rect x="11" y="0" width="6" height="6" fill="var(--accent)"/><rect x="19" y="3" width="6" height="6" fill="var(--accent)" opacity=".7"/><rect x="22" y="11" width="6" height="6" fill="var(--accent)" opacity=".45"/><rect x="19" y="19" width="6" height="6" fill="var(--line2)"/><rect x="11" y="22" width="6" height="6" fill="var(--line2)"/><rect x="3" y="19" width="6" height="6" fill="var(--line2)"/><rect x="0" y="11" width="6" height="6" fill="var(--line2)"/><rect x="3" y="3" width="6" height="6" fill="var(--line2)"/></svg><span>working</span>' }),
     cancel);
@@ -148,4 +149,35 @@ export const fmtTime = (s, dec = 0) => {
 };
 export const extOf = (name) => (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
 export const baseName = (name) => name.replace(/\.[^.]+$/, '');
+/* ---------- connecting tools ---------- */
+
+// "Send to" row: buttons that open this file in another tool.
+export function sendTo(fileOrBlob, name, { exclude, label = 'Send to' } = {}) {
+  const file = asFile(fileOrBlob, name);
+  const steps = nextSteps(file).filter((s) => s.route !== exclude);
+  if (!steps.length) return null;
+  return h('div', { class: 'sendto' }, h('span', { class: 'label' }, label),
+    steps.map((s) => h('button', { class: 'btn', onclick: () => window.__openIn(s.route, file, s.opts) },
+      h('span', { html: ICONS[s.icon], style: { display: 'contents' } }), s.label)));
+}
+
+// Recent files strip. Updates itself while it is on screen.
+export function shelfStrip({ title = 'Recent files', filter = () => true, onPick }) {
+  const el = h('div', { class: 'stack', style: { gap: '0.5rem' } });
+  let off = null;
+  const paint = () => {
+    if (off && !el.isConnected && el.dataset.drawn) { off(); return; }
+    el.dataset.drawn = '1';
+    const list = shelfItems().filter((x) => filter(x.file));
+    el.hidden = !list.length;
+    el.replaceChildren(h('div', { class: 'mono muted', style: { fontSize: '0.75rem', letterSpacing: '.08em' } }, title.toUpperCase()),
+      h('div', { class: 'shelf' }, list.map((x) => h('button', { class: 'shelf-item', title: `${x.file.name} · from ${x.from}`, onclick: () => onPick(x.file) },
+        h('span', { class: 'ext' }, (x.file.name.match(/\.([a-z0-9]+)$/i)?.[1] || 'file').slice(0, 4)),
+        h('span', { class: 'nm' }, x.file.name)))));
+  };
+  off = onShelf(paint);
+  paint();
+  return el;
+}
+
 export class Cancelled extends Error { constructor() { super('Cancelled'); this.name = 'Cancelled'; } }

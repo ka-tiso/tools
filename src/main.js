@@ -3,6 +3,7 @@ import { h, ICONS, sound, toast } from './ui.js';
 import { applyTheme, savedTheme } from './themes.js';
 import * as home from './tools/home.js';
 import * as themesView from './tools/themes-view.js';
+import { isVideo } from './lib/shelf.js';
 
 // Tools load on demand so the home screen stays fast.
 const ROUTES = {
@@ -78,8 +79,27 @@ const updateNav = () => {
 /* ---------- rendering ---------- */
 let cleanup = null;
 let fileHandler = null;
-let pendingFile = null;
+let pending = null; // { file, opts } handed from one tool to the next
 let renderSeq = 0;
+
+// Tool code is downloaded on demand. On a patchy connection a download can fail,
+// so try a few times before giving up, and then say so on the page itself.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function loadView(r) {
+  for (let i = 0; ; i++) {
+    try { return await r.view(); }
+    catch (e) { if (i >= 2) throw e; await wait(700 * (i + 1)); }
+  }
+}
+function showLoadError(r) {
+  view.replaceChildren(h('div', { class: 'wrap page' }, h('div', { class: 'card load-error stack' },
+    h('h1', { class: 'section-title' }, `Couldn’t load ${r.title || 'this tool'}`),
+    h('p', { class: 'muted', style: { margin: 0 } }, 'Your connection dropped while the tool was downloading. Nothing you had open was lost.'),
+    h('div', { class: 'row', style: { justifyContent: 'center' } },
+      h('button', { class: 'btn-primary btn', onclick: () => render() }, 'Try again'),
+      h('button', { class: 'btn', onclick: () => location.reload() }, 'Reload page'),
+      h('button', { class: 'btn', onclick: goHome }, 'Home')))));
+}
 
 async function render() {
   const seq = ++renderSeq;
@@ -88,15 +108,15 @@ async function render() {
   updateNav();
   if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
   cleanup = null; fileHandler = null;
+  document.title = r.title ? `${r.title} · tools//` : 'tools//';
   let mod;
-  try { mod = await r.view(); }
-  catch { toast('Could not load that tool. Check your connection and try again.'); return; }
+  try { mod = await loadView(r); }
+  catch { if (seq === renderSeq) showLoadError(r); return; }
   if (seq !== renderSeq) return;
   view.replaceChildren();
-  document.title = r.title ? `${r.title} · tools//` : 'tools//';
-  const file = pendingFile; pendingFile = null;
+  const hand = pending; pending = null;
   cleanup = mod.render(view, {
-    navigate, file,
+    navigate, openIn, file: hand?.file, handoff: hand?.opts || {},
     onFile: (fn) => { fileHandler = fn; },
   });
   if (route) view.focus({ preventScroll: true });
@@ -105,7 +125,7 @@ async function render() {
 
 /* ---------- drop a file anywhere ---------- */
 const overlay = h('div', { class: 'drop-overlay', 'aria-hidden': 'true' },
-  h('div', {}, h('div', { html: ICONS.upload, style: { width: '64px', height: '64px', margin: '0 auto 16px', color: 'var(--accent)' } }),
+  h('div', {}, h('div', { html: ICONS.upload, style: { width: '4rem', height: '4rem', margin: '0 auto 1rem', color: 'var(--accent)' } }),
     h('div', { class: 'pixel' }, 'Drop to open'), h('div', { class: 'muted' }, 'We pick the right tool for the file')));
 document.body.append(overlay);
 let dragDepth = 0;
@@ -120,14 +140,19 @@ window.addEventListener('drop', (e) => {
   if (f) openFile(f);
 });
 
+// A file dropped or picked anywhere: the open tool takes it if it can,
+// otherwise videos go to Video → AI and everything else to Convert.
 export function openFile(file) {
   if (fileHandler && fileHandler(file) !== false) return;
-  const isVideo = file.type.startsWith('video/') || /\.(mp4|mov|mkv|webm|avi|m4v)$/i.test(file.name);
-  pendingFile = file;
-  const target = isVideo ? 'video' : 'convert';
-  if (location.hash === '#/' + target) render(); else navigate(target);
+  openIn(isVideo(file) ? 'video' : 'convert', file);
 }
-window.__openFile = openFile; // used by the home screen's file buttons
+// Open a file in a given tool, with optional instructions for it (e.g. "convert to MP4, then come back").
+export function openIn(route, file, opts = {}) {
+  pending = { file, opts };
+  if (location.hash === '#/' + route) render(); else navigate(route);
+}
+window.__openFile = openFile;
+window.__openIn = openIn;
 
 /* ---------- keyboard & controller ---------- */
 const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
@@ -161,3 +186,8 @@ function pollPad() {
 window.addEventListener('gamepadconnected', () => { toast('Controller connected', 1800); if (!padRaf) padRaf = requestAnimationFrame(pollPad); document.body.classList.add('has-pad'); });
 
 render();
+
+// Once the first screen is up, quietly download every tool so they open
+// instantly later, even if the connection gets worse.
+const warm = () => { for (const k of ['video', 'convert', 'qr']) ROUTES[k].view().catch(() => {}); };
+if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 3000 }); else setTimeout(warm, 1500);

@@ -12,6 +12,7 @@
     (function () {
       try {
         var t = localStorage.getItem('tools.theme') || 'system';
+        t = { 'dark-cbf': 'dark-daltonized', 'light-cbf': 'light-daltonized' }[t] || t;
         if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.dataset.theme = t;
       } catch (e) {}

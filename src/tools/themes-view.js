@@ -9,13 +9,13 @@ export function render(root) {
   const pvBody = h('div', { class: 'pv-body' });
   const pv = h('div', { class: 'pv-window' }, h('div', { class: 'pv-bar' }, h('i'), h('i'), h('i'), pvLabel), pvBody);
   const name = h('div', { class: 'section-title', style: { color: 'var(--accent)' } });
-  const about = h('p', { style: { margin: 0, color: 'var(--fg2)', maxWidth: '560px' } });
+  const about = h('p', { style: { margin: 0, color: 'var(--fg2)', maxWidth: '35rem' } });
 
   pvBody.append(
-    h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'pixel', style: { fontSize: '14px' } }, 'tools//'), h('span', { class: 'muted', style: { fontSize: '13px' } }, '19:30')),
-    h('div', { class: 'pv-tiles' }, h('div', { class: 'pv-tile on', html: ICONS.video, style: { padding: '24px' } }), h('div', { class: 'pv-tile' }), h('div', { class: 'pv-tile' }), h('div', { class: 'pv-tile' })),
-    h('div', { class: 'pixel', style: { fontSize: '28px' } }, 'Video → AI'),
-    h('div', { style: { fontSize: '14px', color: 'var(--muted)' } }, 'Turn any video into a smart frame pack.'),
+    h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'pixel', style: { fontSize: '0.875rem' } }, 'tools//'), h('span', { class: 'muted', style: { fontSize: '0.8125rem' } }, '19:30')),
+    h('div', { class: 'pv-tiles' }, h('div', { class: 'pv-tile on', html: ICONS.video, style: { padding: '1.5rem' } }), h('div', { class: 'pv-tile' }), h('div', { class: 'pv-tile' }), h('div', { class: 'pv-tile' })),
+    h('div', { class: 'pixel', style: { fontSize: '1.75rem' } }, 'Video → AI'),
+    h('div', { style: { fontSize: '0.875rem', color: 'var(--muted)' } }, 'Turn any video into a smart frame pack.'),
     h('div', { class: 'pv-row' }, h('span', { class: 'pv-start' }, '▶ Start'),
       h('span', { class: 'pv-status', style: { color: 'var(--ok)' } }, '✓ scan passed'),
       h('span', { class: 'pv-status', style: { color: 'var(--bad)' } }, '✕ colour too light')));
@@ -61,10 +61,10 @@ export function render(root) {
   }
 
   root.append(h('div', { class: 'wrap' },
-    h('h1', { class: 'page-title', style: { marginTop: '28px' } }, 'Display'),
+    h('h1', { class: 'page-title', style: { marginTop: '1.75rem' } }, 'Display'),
     h('p', { class: 'muted', style: { margin: 0 } }, '↑ ↓ to move · Enter or click to apply'),
     h('div', { class: 'theme-page' }, list,
-      h('section', { class: 'theme-preview', 'aria-label': 'Preview' }, pv, h('div', { class: 'stack', style: { gap: '6px' } }, name, about)))));
+      h('section', { class: 'theme-preview', 'aria-label': 'Preview' }, pv, h('div', { class: 'stack', style: { gap: '0.375rem' } }, name, about)))));
   show(sel);
   requestAnimationFrame(() => items[sel].focus({ preventScroll: true }));
 }

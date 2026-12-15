@@ -46,7 +46,9 @@ export function targetsFor(cat, file) {
       T('mp3', 'MP3', 'great', 'Audio', 'Just the sound'), T('wav', 'WAV', 'great', 'Audio', 'Just the sound')],
     office: [office('Office files need the converter server (LibreOffice) — it isn’t switched on for this site yet')],
   }[cat] || [];
-  return list.filter((t) => t.ext !== e || cat === 'office');
+  // MP4 → MP4 is allowed: re-encoding fixes phone videos (e.g. HEVC) that a browser won't play.
+  return list.filter((t) => t.ext !== e || cat === 'office' || (cat === 'video' && t.ext === 'mp4'))
+    .map((t) => (cat === 'video' && t.ext === e ? { ...t, label: 'MP4', note: 'Re-encode — fixes videos that won’t play' } : t));
 }
 
 /* ---------- helpers ---------- */
@@ -208,7 +210,7 @@ async function getFfmpeg(onStatus) {
       onStatus?.('Loading the audio/video engine (about 30 MB, once)…');
       const { FFmpeg } = await import('@ffmpeg/ffmpeg');
       const ff = new FFmpeg();
-      await ff.load({ coreURL: new URL('/ffmpeg/ffmpeg-core.js', location.href).href, wasmURL: new URL('/ffmpeg/ffmpeg-core.wasm', location.href).href });
+      await ff.load({ coreURL: new URL(import.meta.env.BASE_URL + 'ffmpeg/ffmpeg-core.js', document.baseURI).href, wasmURL: new URL(import.meta.env.BASE_URL + 'ffmpeg/ffmpeg-core.wasm', document.baseURI).href });
       return ff;
     })();
     ffmpegP.catch(() => { ffmpegP = null; });
@@ -341,7 +343,7 @@ export async function convert(file, cat, to, opts = {}) {
     }
     case 'audio':
     case 'video':
-      return named(await viaFfmpeg(file, to, opts));
+      return named(await viaFfmpeg(file, to, opts), extOf(file.name) === to ? `converted.${to}` : to);
     case 'office':
       return named(await viaServer(file, to, opts));
   }
