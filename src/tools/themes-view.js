@@ -50,7 +50,7 @@ export function render(root) {
     pv.dataset.theme = resolve(t.id);
     pvLabel.textContent = 'preview · ' + t.name;
     name.textContent = t.name;
-    about.textContent = t.about + (t.id === 'system' ? ` Right now that means ${resolve('system') === 'light' ? 'Light' : 'Dark'} mode.` : '');
+    about.textContent = t.about;
   }
   function apply() {
     applied = THEMES[sel].id;
@@ -61,7 +61,7 @@ export function render(root) {
   }
 
   root.append(h('div', { class: 'wrap' },
-    h('h1', { class: 'page-title', style: { marginTop: '1.75rem' } }, 'Display'),
+    h('h1', { class: 'page-title', style: { marginTop: '1.75rem' } }, 'Display Settings'),
     h('p', { class: 'muted', style: { margin: 0 } }, '↑ ↓ to move · Enter or click to apply'),
     h('div', { class: 'theme-page' }, list,
       h('section', { class: 'theme-preview', 'aria-label': 'Preview' }, pv, h('div', { class: 'stack', style: { gap: '0.375rem' } }, name, about)))));

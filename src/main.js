@@ -11,7 +11,7 @@ const ROUTES = {
   video: { view: () => import('./tools/video.js'), title: 'Video → AI' },
   convert: { view: () => import('./tools/convert.js'), title: 'Convert' },
   qr: { view: () => import('./tools/qr.js'), title: 'QR codes' },
-  themes: { view: () => themesView, title: 'Display' },
+  themes: { view: () => themesView, title: 'Display Settings' },
 };
 
 applyTheme(savedTheme());
@@ -47,9 +47,10 @@ const LOGO = '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none
   + '<path fill="currentColor" d="M12.5 24h12v3H20v13h-3V27h-4.5zM28.5 24h3v8h5v-8h3v16h-3v-5h-8zM42.5 24h9v3h-6v3.5h5v3h-5V40h-3z"/></svg>';
 
 const navButtons = () => {
-  const back = h('button', { class: 'nav-btn', onclick: goBack, 'aria-label': 'Back' }, h('span', { html: ICONS.back, style: { display: 'contents' } }), 'Back');
-  const fwd = h('button', { class: 'nav-btn', onclick: goFwd, 'aria-label': 'Forward' }, 'Forward', h('span', { html: ICONS.fwd, style: { display: 'contents' } }));
-  const homeBtn = h('button', { class: 'nav-btn', onclick: goHome, 'aria-label': 'Home' }, h('span', { html: ICONS.home, style: { display: 'contents' } }), 'Home');
+  // Icons only: arrows for back and forward, a house for home. Names stay for screen readers and tooltips.
+  const back = h('button', { class: 'nav-btn nav-icon', onclick: goBack, 'aria-label': 'Back', title: 'Back', html: ICONS.back });
+  const fwd = h('button', { class: 'nav-btn nav-icon', onclick: goFwd, 'aria-label': 'Forward', title: 'Forward', html: ICONS.fwd });
+  const homeBtn = h('button', { class: 'nav-btn nav-icon', onclick: goHome, 'aria-label': 'Home', title: 'Home', html: ICONS.home });
   return { back, fwd, homeBtn };
 };
 const top = navButtons();
