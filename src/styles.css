@@ -123,6 +123,9 @@ h1, h2, h3 { margin: 0; }
 .nav-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .nav-btn:disabled { opacity: .38; cursor: not-allowed; }
 .nav-btn svg { width: 1.125rem; height: 1.125rem; flex: none; }
+/* icon-only navigation: arrows and a house, big enough to see and tap */
+.nav-icon { justify-content: center; min-width: 3.5rem; padding: 0 1rem; }
+.nav-icon svg { width: 1.5rem; height: 1.5rem; stroke-width: 2.2; }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; }
 .icon-btn { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid var(--line2); background: var(--surf); display: grid; place-items: center; color: var(--fg); }
 [data-theme$="ansi"] .icon-btn { border-radius: 0; }
@@ -142,7 +145,8 @@ h1, h2, h3 { margin: 0; }
     padding: 0.625rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(0.625rem); border-top: 1px solid var(--line);
   }
-  .nav-bottom .nav-btn { justify-content: center; min-height: 3.25rem; padding: 0 0.5rem; font-size: 0.75rem; }
+  .nav-bottom .nav-btn { justify-content: center; min-height: 3.25rem; padding: 0 0.5rem; }
+  .nav-bottom .nav-icon svg { width: 1.75rem; height: 1.75rem; }
   body { padding-bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
 }
 

@@ -79,7 +79,6 @@ const TIPS = [
   'Contact sheets fit 12 frames in one image, so a whole video fits in one chat upload.',
   'Raise Detail if you need every frame of a fast moment.',
   'Press T anywhere to change the theme.',
-  'Plug in a controller — the menus work with it too.',
   'Everything runs on your device. Your files are never uploaded.',
 ];
 

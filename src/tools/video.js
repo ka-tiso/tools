@@ -9,7 +9,7 @@ export function render(root, { file, onFile, openIn }) {
   const body = h('div', { class: 'stack', style: { gap: '1.5rem' } });
   root.append(h('div', { class: 'wrap page' },
     h('h1', { class: 'page-title' }, 'Video → AI'),
-    h('p', { class: 'muted', style: { margin: '0 0 1.5rem' } }, 'Smart frames for Claude or any AI that reads images. Your video never leaves this device.'),
+    h('p', { class: 'muted', style: { margin: '0 0 1.5rem' } }, 'A pack of frames compiled after breaking down the video file into a collection of action sequences and still backgrounds.'),
     body));
 
   const start = async (f) => {

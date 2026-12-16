@@ -25,7 +25,7 @@ export function onShelf(fn) { subs.add(fn); return () => subs.delete(fn); }
 // Where a file can go next.
 export function nextSteps(file) {
   const out = [];
-  if (isVideo(file)) out.push({ route: 'video', label: 'Video → AI', icon: 'video' });
+  if (isVideo(file)) out.push({ route: 'video', label: 'Video Frame extractor', icon: 'video' });
   out.push({ route: 'convert', label: 'Convert', icon: 'convert' });
   if (isImage(file)) out.push({ route: 'qr', label: 'QR logo', icon: 'qr', opts: { as: 'logo' } });
   if (isShortText(file)) out.push({ route: 'qr', label: 'QR code from text', icon: 'qr', opts: { as: 'text' } });

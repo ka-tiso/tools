@@ -1,6 +1,6 @@
 // Display themes. Names follow the Claude Code CLI's /theme list, plus System and Monochrome.
 export const THEMES = [
-  { id: 'system', name: 'System', about: 'Follows your phone or computer: dark when your device is dark, light when it is light.' },
+  { id: 'system', name: 'System', about: 'Follows the default system settings on your device.' },
   { id: 'dark', name: 'Dark mode', about: 'The signature look: near-black with neon-green glow.' },
   { id: 'light', name: 'Light mode', about: 'Paper-light background. Neon green is too faint on white, so accents switch to a deeper green that stays readable.' },
   { id: 'dark-daltonized', name: 'Dark-daltonized', about: 'Never puts green against red. Pass and fail become blue and orange, and every status also carries an icon.' },

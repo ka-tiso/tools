@@ -13,7 +13,7 @@ export function render(root, { file, onFile, openIn, handoff }) {
   const hist = h('section', { class: 'stack', style: { gap: '0.625rem' }, 'aria-label': 'Done this session' });
   root.append(h('div', { class: 'wrap page' },
     h('h1', { class: 'page-title' }, 'Convert'),
-    h('p', { class: 'muted', style: { margin: '0 0 1.5rem' } }, 'Real conversions, done on your device (Office files use the converter server). Only the formats your file can actually become are shown.'),
+    h('p', { class: 'muted', style: { margin: '0 0 1.5rem' } }, 'Real conversions, done on your device. Only the formats your file can actually become are shown.'),
     h('div', { class: 'split' }, left, right), h('div', { style: { height: '1.75rem' } }), hist));
 
   const choose = async () => { const f = await pickFile(); if (f) setFile(f); };
